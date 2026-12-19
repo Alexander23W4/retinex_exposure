@@ -38,6 +38,8 @@ TARGET_ARG = $(if $(strip $(target)),--input-target "$(target)",)
 MANIFEST_ARG = $(if $(strip $(target)),,$(if $(strip $(SPLIT_MANIFEST)),--split-manifest "$(SPLIT_MANIFEST)",))
 COMMON_ARGS = $(BASELINE_ARGS) $(TARGET_ARG)
 
+TB_TARGET=
+
 .PHONY: run tb eval evaluate ablation tune apply
 
 run:
