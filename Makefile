@@ -11,17 +11,15 @@ TB_ALGS ?= gamma clahe ssr msr improved
 TB_MAX_SIDE ?= 1280
 TB_LIMIT ?= 0
 
-.PHONY: run testbench tb
+.PHONY: run tb
 run:
 	"$(PYTHON)" -m src.main --input "$(IMG)" --algorithm "$(ALG)" --gamma "$(GAMMA)" \
 	--sigma "$(SIGMA)" --output "build/$(ALG)"
 
-testbench:
+tb:
 	"$(PYTHON)" -m src.testbench --input-dir "$(TB_DIR)" --output "$(TB_OUT)" \
 	--algorithms $(TB_ALGS) --max-side "$(TB_MAX_SIDE)" --limit "$(TB_LIMIT)" \
 	--gamma "$(GAMMA)" --sigma "$(SIGMA)"
-
-tb: testbench
 
 LOL_ROOT ?= data/testbench/lol_v1_10
 EVAL_LOW ?= $(LOL_ROOT)/low
@@ -43,17 +41,12 @@ CONFIG_ARG = $(if $(CONFIG),--config "$(CONFIG)",)
 SPLIT_ARG = $(if $(SPLIT_MANIFEST),--split-manifest "$(SPLIT_MANIFEST)",)
 EVAL_COMMON = --gamma "$(GAMMA)" --sigma "$(SIGMA)" $(CONFIG_ARG) $(SPLIT_ARG) $(EVAL_ARGS)
 
-.PHONY: data-lol check-lol evaluate eval ablation tune test
-check-lol:
-	"$(PYTHON)" -m src.prepare_lol --root "$(LOL_ROOT)"
+.PHONY: eval ablation tune
 
-data-lol: check-lol
-
-evaluate:
+eval:
 	"$(PYTHON)" -m src.evaluate --mode compare --low "$(EVAL_LOW)" --high "$(EVAL_HIGH)" \
 	--output "$(EVAL_OUT)" --limit "$(EVAL_LIMIT)" --examples "$(EVAL_EXAMPLES)" --split "$(EVAL_SPLIT)" $(EVAL_COMMON)
 
-eval: evaluate
 
 ablation:
 	"$(PYTHON)" -m src.evaluate --mode ablation --low "$(EVAL_LOW)" --high "$(EVAL_HIGH)" \
@@ -63,5 +56,3 @@ tune:
 	"$(PYTHON)" -m src.evaluate --mode tune --low "$(DEV_LOW)" --high "$(DEV_HIGH)" \
 	--output "$(TUNE_OUT)" --limit "$(TUNE_LIMIT)" --examples 0 --split "$(DEV_SPLIT)" $(EVAL_COMMON)
 
-test:
-	"$(PYTHON)" -m unittest discover -s tests -v
