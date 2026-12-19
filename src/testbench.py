@@ -44,16 +44,16 @@ def preview(image, width=420, height=280):
 def comparison_image(panels):
     tile_width, tile_height, header = 420, 280, 30
     rows = (len(panels) + 2) // 3
-    canvas = np.full((rows * (tile_height + header), 3 * tile_width, 3), 0.08, np.float32)
+    canvas = np.full((rows * (tile_height + header), 3 * tile_width, 3), 20, np.uint8)
     for index, (label, thumb) in enumerate(panels):
         row, col = divmod(index, 3)
         x, y = col * tile_width, row * (tile_height + header)
         h, w = thumb.shape[:2]
         left, top = x + (tile_width - w) // 2, y + header + (tile_height - h) // 2
-        canvas[top:top + h, left:left + w] = thumb
+        canvas[top:top + h, left:left + w] = np.rint(np.clip(thumb, 0, 1) * 255).astype(np.uint8)
         cv2.putText(canvas, label, (x + 10, y + 21), cv2.FONT_HERSHEY_SIMPLEX,
-                    0.55, (0.95, 0.95, 0.95), 1, cv2.LINE_AA)
-    return canvas
+                    0.55, (242, 242, 242), 1, cv2.LINE_AA)
+    return canvas.astype(np.float32) / np.float32(255)
 
 
 def process_image(source, output, names, max_side, gamma, sigma):
@@ -156,4 +156,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print("\nTestbench interrupted.", file=sys.stderr)
+        sys.exit(130)
