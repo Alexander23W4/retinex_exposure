@@ -14,34 +14,32 @@ Retinex 模型为 $I=R\odot L$，其中 $I$ 是输入图像，$R$ 是反射分�
 
 ### 1. 环境准备（约 20 分钟）
 
-在 Ubuntu 22.04 虚拟机中执行（仓库已经克隆时直接进入目录）。
+在 Ubuntu 22.04 虚拟机中安装所需系统包。
+
+```bash
+sudo apt update
+sudo apt install -y git make python3-venv libgl1
+```
+
+已有 Ubuntu 克隆时，在仓库目录执行 `git pull --ff-only origin master`。首次克隆时执行以下命令。
 
 ```bash
 cd ~
 git clone https://github.com/Alexander23W4/retinex_exposure.git
 cd retinex_exposure
-
-sudo apt update
-sudo apt install -y python3-venv python3-pip make git
-python3 -m venv .venv
-source .venv/bin/activate
 ```
 
-创建 `requirements.txt`：
-
-```text
-numpy
-opencv-contrib-python
-matplotlib
-scikit-image
-```
+在仓库目录中用已提交的 `requirements.txt` 建立项目环境。
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -c "import cv2, numpy, skimage, matplotlib; print(cv2.__version__); print(hasattr(cv2.ximgproc, 'guidedFilter'))"
+python -c "import cv2, numpy, skimage, matplotlib; assert callable(cv2.ximgproc.guidedFilter); print('OK', cv2.__version__)"
+python main.py --help
 ```
 
-最后一项应为 True。已经安装的系统工具无需重复安装。不要同时安装 opencv-python 和 opencv-contrib-python。
+依赖检查应打印 `OK` 和 OpenCV 版本。新终端中可再次运行 `source .venv/bin/activate` 激活环境。
 
 ### 2. 最小工程结构（约 10 分钟）
 
@@ -52,21 +50,16 @@ retinex_exposure/
 ├── requirements.txt
 ├── Makefile
 ├── main.py          # CLI、读写图像、算法调度
-├── algorithms.py    # Gamma、CLAHE、SSR、MSR、改进 Retinex
+├── algorithms.py    # 第 4 步和 Part 2 使用的算法接口
 ├── evaluate.py      # Part 2：批量评价与对比图
 ├── data/
-│   ├── demo/        # 少量演示图片
+│   ├── demo/        # test.png 为合成的低光测试图
 │   ├── low/         # 低光图像
 │   └── high/        # 正常曝光参考图像
 └── build/           # 所有运行结果
 ```
 
-```bash
-mkdir -p data/{demo,low,high} build
-touch main.py algorithms.py Makefile
-```
-
-在现有 .gitignore 中保留 build/，添加 .venv/、__pycache__/、data/low/、data/high/。演示图片须允许公开分发；大数据集和虚拟环境不提交。
+克隆后可用 `mkdir -p data/{low,high} build` 创建数据集和输出目录。`.gitignore` 已配置这些目录、虚拟环境与 Python 缓存的忽略规则。
 
 ### 3. 统一输入输出约定（约 30 分钟）
 
@@ -98,26 +91,18 @@ def improved(img):
 
 其中 result 是与输入同尺寸的 RGB float32 增强图。maps 是字典，包含 illumination、reflectance、illumination_enhanced、reflectance_enhanced。
 
-统一命令：
+第 4 步实现算法函数后，可通过统一入口运行。
 
 ```bash
 .venv/bin/python main.py --input data/demo/test.png --algorithm gamma --output build/gamma
 ```
 
-支持算法参数 gamma、clahe、ssr、msr、improved（最后一项在 Part 2 接入），并统一保存为 `<output>/result.png`。建议 main.py 支持 `--gamma`、`--sigma` 两个可选参数。
+CLI 当前接收 `gamma`、`clahe`、`ssr`、`msr`，算法接口在第 4 步填充。`improved` 在 Part 2 接入。运行成功后统一保存到 `<output>/result.png`。`--gamma` 控制 Gamma 指数，`--sigma` 控制 SSR 的高斯尺度。
 
-Makefile 只需要提供一个通用入口（命令行前使用 Tab）：
+Makefile 已提供通用入口，可先用 `make -n run` 检查实际命令。
 
-```makefile
-PYTHON := .venv/bin/python
-IMG ?= data/demo/test.png
-ALG ?= msr
-GAMMA ?= 0.5
-SIGMA ?= 30
-
-.PHONY: run
-run:
-	$(PYTHON) main.py --input "$(IMG)" --algorithm $(ALG) --gamma $(GAMMA) --sigma $(SIGMA) --output build/$(ALG)
+```bash
+make run ALG=gamma IMG=data/demo/test.png GAMMA=0.5
 ```
 
 ### 4. 直接完成传统算法（约 50～70 分钟）
