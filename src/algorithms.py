@@ -35,9 +35,11 @@ def clahe(img):
     return np.clip(rgb, 0.0, 1.0)
 
 """
-    SSR 先用高斯模糊估计每个位置的照明，再计算像素与局部照明的比值
+    SSR 先用高斯模糊估计每个位置的照明
+    算出 log(原图亮度 / 模糊后亮度) 后，每个像素都有了一个响应值。
+    接下来，SSR 把这些响应值拉伸到 [0,1]，拉伸后的值直接作为输出图像的像素值。
     减弱照明差异、让局部纹理更容易比较
-    改善亮暗不均
+    削弱了照明强弱的影响，让输出主要反映每个像素比周围亮多少或暗多少
 """
 def ssr(img, sigma=30):
     """Enhance an image using a single Gaussian illumination scale."""
@@ -46,7 +48,7 @@ def ssr(img, sigma=30):
     return _stretch_response(img, response)
 
 """
-    改善亮暗不均
+    削弱了照明强弱的影响，让输出主要反映每个像素比周围亮多少或暗多少
 """
 def msr(img, sigmas=(15, 80, 250)):
     """Average log responses across scales before visualizing the result."""
