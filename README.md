@@ -1,33 +1,297 @@
+# Retinex Exposure
 
-## Low-Light Image Enhancement Based on Improved Retinex with Guided Filtering and Adaptive Gamma Correction
+基于引导滤波与自适应 Gamma 校正的低光图像增强。
 
+## 项目目标
 
-# 经典Retinex算法的OpenCV实现，其中SSR通过高斯滤波估计光照，再在对数域中计算反射分量
-编号	算法	中文名称	用途
-01	Gamma	Gamma校正	基础对照组
-02	CLAHE	限制对比度自适应直方图均衡化	传统方法对照组
-03	SSR	单尺度Retinex	基础算法
-04	MSR	多尺度Retinex	进阶算法
-05	Improved Retinex	改进Retinex	最终核心算法
+在 Ubuntu 上使用 Python 和 OpenCV 实现传统增强基准与改进 Retinex 算法，提高暗部可见性，控制过曝、噪声与颜色失真，输出增强图像、Retinex 分解图以及定量评价结果。全程使用 CPU，无需 GPU 或模型训练。
 
+Retinex 模型为 $I=R\odot L$，其中 $I$ 是输入图像，$R$ 是反射分量，$L$ 是照明分量。核心任务是估计合理的光照图并调整光照和反射分量，再重建图像。
 
+## Part 1 — 基础工程与对照算法
 
-# 整个系统可以分成五个核心模块：
-1. 图像预处理。
-2. 光照分量估计。
-3. 反射分量估计。
-4. 分量增强。
-5. 图像重建与质量评价。
+预计 2～3 小时。完成后形成可以直接扩展的统一程序入口、图像处理接口和基础对照算法。
 
-Retinex理论认为，一张图像可以分解为两个部分：
+### 1. 环境准备（约 20 分钟）
 
-I(x,y)=R(x,y) * L(x,y)
+在 Ubuntu 22.04 虚拟机中执行（仓库已经克隆时直接进入目录）。
 
-其中：
-符号	 含义	    通俗理解
-I	    原始图像	相机拍到的照片
-R	    反射分量	物体本身的颜色、纹理
-L	    光照分量	环境中的光照强度
-odot	逐像素乘法	对应位置相乘
+```bash
+cd ~
+git clone https://github.com/Alexander23W4/retinex_exposure.git
+cd retinex_exposure
 
-整个项目最核心的问题就是如何合理地估计光照分量
+sudo apt update
+sudo apt install -y python3-venv python3-pip make git
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+创建 `requirements.txt`：
+
+```text
+numpy
+opencv-contrib-python
+matplotlib
+scikit-image
+```
+
+```bash
+python -m pip install -r requirements.txt
+python -c "import cv2, numpy, skimage, matplotlib; print(cv2.__version__); print(hasattr(cv2.ximgproc, 'guidedFilter'))"
+```
+
+最后一项应为 True。已经安装的系统工具无需重复安装。不要同时安装 opencv-python 和 opencv-contrib-python。
+
+### 2. 最小工程结构（约 10 分钟）
+
+```text
+retinex_exposure/
+├── README.md
+├── .gitignore
+├── requirements.txt
+├── Makefile
+├── main.py          # CLI、读写图像、算法调度
+├── algorithms.py    # Gamma、CLAHE、SSR、MSR、改进 Retinex
+├── evaluate.py      # Part 2：批量评价与对比图
+├── data/
+│   ├── demo/        # 少量演示图片
+│   ├── low/         # 低光图像
+│   └── high/        # 正常曝光参考图像
+└── build/           # 所有运行结果
+```
+
+```bash
+mkdir -p data/{demo,low,high} build
+touch main.py algorithms.py Makefile
+```
+
+在现有 .gitignore 中保留 build/，添加 .venv/、__pycache__/、data/low/、data/high/。演示图片须允许公开分发；大数据集和虚拟环境不提交。
+
+### 3. 统一输入输出约定（约 30 分钟）
+
+- 一律使用 RGB、float32、[0,1] 范围的 H×W×3 NumPy 数组，读取和保存时转换 OpenCV 的 BGR 顺序。
+- 光照图使用 H×W 数组，参与 RGB 运算时通过 `L[..., None]` 扩维。
+- 中间反射分量允许大于 1，最终增强图才截断到 [0,1]。
+- 图像不存在、参数非法、输出非有限值时给出明确错误。
+- 各算法实现为独立函数，主程序只负责参数解析、调用和保存。
+
+统一接口：
+
+```python
+def gamma(img, gamma=0.5):
+    return result
+
+def clahe(img):
+    return result
+
+def ssr(img, sigma=30):
+    return result
+
+def msr(img, sigmas=(15, 80, 250)):
+    return result
+
+# Part 2 实现
+def improved(img):
+    return result, maps
+```
+
+其中 result 是与输入同尺寸的 RGB float32 增强图。maps 是字典，包含 illumination、reflectance、illumination_enhanced、reflectance_enhanced。
+
+统一命令：
+
+```bash
+.venv/bin/python main.py --input data/demo/test.png --algorithm gamma --output build/gamma
+```
+
+支持算法参数 gamma、clahe、ssr、msr、improved（最后一项在 Part 2 接入），并统一保存为 `<output>/result.png`。建议 main.py 支持 `--gamma`、`--sigma` 两个可选参数。
+
+Makefile 只需要提供一个通用入口（命令行前使用 Tab）：
+
+```makefile
+PYTHON := .venv/bin/python
+IMG ?= data/demo/test.png
+ALG ?= msr
+GAMMA ?= 0.5
+SIGMA ?= 30
+
+.PHONY: run
+run:
+	$(PYTHON) main.py --input "$(IMG)" --algorithm $(ALG) --gamma $(GAMMA) --sigma $(SIGMA) --output build/$(ALG)
+```
+
+### 4. 直接完成传统算法（约 50～70 分钟）
+
+| 算法 | 实现方法 | 初始参数 |
+| --- | --- | --- |
+| Gamma | $I'=I^\gamma$ | 0.5 |
+| CLAHE | RGB 转 Lab，仅对 L 通道进行 CLAHE，再转回 RGB | clipLimit=2.0，tileGridSize=(8,8) |
+| SSR | 计算单尺度高斯滤波后的对数反射响应，再映射到 [0,1] | sigma=30 |
+| MSR | 复用 SSR 的对数响应函数，对多个尺度加权平均后统一映射 | sigma=15、80、250，等权重 |
+
+SSR 的中间响应为
+
+$$
+S_\sigma=\log(I+\epsilon)-\log(G_\sigma*I+\epsilon)
+$$
+
+MSR 的中间响应为
+
+$$
+S_{MSR}=\frac{1}{3}\sum_{k=1}^3S_{\sigma_k}
+$$
+
+两种算法共用一个对数响应函数和一个分位数拉伸函数。使用全部通道共同的 1% 与 99% 分位数进行映射，避免分别拉伸造成额外色偏。上下界接近相等时返回原始图像。取 epsilon=1e-6，先融合响应再做映射。无需分别搭建两个复杂模块。
+
+### 5. 运行测试与交接（约 20 分钟）
+
+准备一张暗室图、一张夜景图（含局部强光）；初期可采用约 640 像素宽的测试图片，加快高斯滤波。
+
+```bash
+make run ALG=gamma IMG=data/demo/test.png
+make run ALG=clahe IMG=data/demo/test.png
+make run ALG=ssr   IMG=data/demo/test.png
+make run ALG=msr   IMG=data/demo/test.png
+```
+
+检查 build/ 中四张 result.png，并确认：
+
+- 所有算法能够运行，输出尺寸一致、色彩通道正确。
+- 无 NaN、Inf；全黑图、常量图、强亮区域均可处理。
+- 传统算法能形成基本亮度提升或对比度改善的对照结果。
+- main.py 和 algorithms.py 已通过统一接口接通，依赖文件与 Makefile 可复现。
+- 提交必要源码、README、依赖文件及一张可公开分发的演示图；生成结果留在 build/。
+
+```bash
+git status
+git add README.md requirements.txt .gitignore Makefile main.py algorithms.py
+# 如有可公开演示图片，再单独 git add data/demo/...
+git commit -m "Implement image pipeline and baseline enhancement algorithms"
+git push origin master
+```
+
+Part 1 完成条件为通过上述测试，并将代码提交到远程仓库。无需在这一阶段编写报告、实现改进算法或批量评价。
+
+---
+
+## Part 2 — 改进 Retinex 与实验验证
+
+在 Part 1 工程上直接增加 improved()，复用已有图像读写、CLI、Makefile 和所有对照算法。重点保证增强效果和定量实验质量。
+
+### 1. 实现完整改进算法
+
+采用统一 RGB 光照估计，依次执行引导滤波、自适应亮度提升、暗区去噪和适度细节增强。
+
+#### 1.1 光照估计与反射分解
+
+先利用 RGB 最大通道构建初始光照图。
+
+$$
+L_0(x,y)=\max_c I_c(x,y)
+$$
+
+使用引导滤波保留边缘、减少高斯滤波导致的光晕。
+
+```python
+L0 = np.max(img, axis=2)
+Lg = cv2.ximgproc.guidedFilter(L0, L0, radius=15, eps=0.001)
+L = np.clip(Lg, 0.01, 1.0)
+R = img / L[..., None]
+```
+
+在不进行增强的情况下检查重建误差 `max(abs(img - R * L[..., None])) < 1e-5`。
+
+#### 1.2 自适应光照增强与增益控制
+
+使用光照中位数自动确定 Gamma，使不同曝光条件下的暗部获得不同增益。
+
+```python
+m = np.clip(np.median(L), 0.01, 0.99)
+gamma = np.clip(np.log(0.45) / np.log(m), 0.3, 1.0)
+L_new = np.minimum(L ** gamma, 6.0 * L)
+```
+
+目标亮度 0.45、最大增益 6 为初值，用开发图调整。为进一步减少颜色截断，可将增强光照限制为 `min(L_new, 1 / max(R_new, axis=2))`（分母加下限），或采用共享 RGB 增益压缩。重点对灯光、高亮窗户和暗区噪声进行观察。
+
+#### 1.3 暗区去噪与细节增强
+
+使用双边滤波与光照相关权重，暗区去噪更强，亮区更多保留原纹理。反锐化掩模用于恢复有限细节，极暗区域降低锐化系数。
+
+```python
+R_filtered = cv2.bilateralFilter(R, 7, 0.1, 5)
+W = ((1.0 - L) ** 2)[..., None]
+R_d = W * R_filtered + (1.0 - W) * R
+
+detail = R_d - cv2.GaussianBlur(R_d, (0, 0), 1.5)
+R_new = np.maximum(R_d + 0.3 * L[..., None] * detail, 0.0)
+```
+
+#### 1.4 图像重建
+
+```python
+limit = 1.0 / np.maximum(np.max(R_new, axis=2), 1e-6)
+L_new = np.minimum(L_new, limit)
+result = np.clip(R_new * L_new[..., None], 0.0, 1.0)
+```
+
+返回 result 和四个中间分量。反射分量可用固定的共同显示范围另行可视化，不改变参与重建的数值。
+
+```bash
+make run ALG=improved IMG=data/demo/test.png
+```
+
+生成 result.png 以及一张 2×3 分解对比图，包含原图、原照明、原反射、增强图、增强照明、增强反射。
+
+### 2. 数据与评价
+
+使用 [LOL 公开配对数据集](https://daooshee.github.io/BMVC2018website/)；从训练集取少量图片调参，最终报告使用官方测试集。低光图与正常曝光参考图按同名文件放在 data/low 和 data/high。VMware Windows 共享目录可用于传输数据（如 /mnt/hgfs/VM_shares）。
+
+新增 evaluate.py，一次遍历全部配对图片，对原图与五种增强算法计算：
+
+| 指标 | 用途 |
+| --- | --- |
+| PSNR（dB） | 与正常曝光参考图的像素相似程度，越高通常越好 |
+| SSIM | 结构相似度，越高通常越好 |
+| 平均亮度 | 判断亮度是否充分改善 |
+| 饱和像素比例 | 辅助判断过曝 |
+| 运行时间（ms） | 对比计算开销 |
+
+PSNR/SSIM 使用 scikit-image，所有算法统一为同尺寸 RGB 浮点图，设 data_range=1.0，SSIM 设 channel_axis=-1。运行时间只统计算法处理时间，不含文件读写和绘图。饱和比例采用至少一个 RGB 通道达到 0.98 的像素占比，所有方法使用相同定义。
+
+建议命令：
+
+```bash
+.venv/bin/python evaluate.py --low data/low --high data/high --output build/evaluation
+```
+
+输出 metrics.csv（每图每算法）、summary.csv（算法均值）、comparison.png（原图、Gamma、CLAHE、SSR、MSR、Improved、参考图）和 histogram.png（原图、改进结果、参考图亮度直方图）。选取 2～3 张典型样例和一致的局部放大区域，展示暗部细节、噪声及高光控制。
+
+### 3. 最小调参与消融
+
+在开发图上先检查输出曝光和颜色，再少量调节目标亮度（0.35/0.45/0.55）、最大增益（4/6/8）、去噪强度。避免穷举所有组合。引导滤波、锐化等参数仅在发现明显光晕或细节问题时调整。
+
+对同一批图测试以下三组共享实现：
+
+| 组别 | 光照估计 | 亮度调整 | 反射处理 |
+| --- | --- | --- | --- |
+| A | 高斯滤波 | 固定 Gamma | 无 |
+| B | 引导滤波 | 自适应 Gamma | 无 |
+| C | 引导滤波 | 自适应 Gamma | 加权去噪与锐化 |
+
+A 到 B 展示光照估计与亮度调整的综合改进，B 到 C 展示反射处理的作用；如需单独证明引导滤波的贡献，仅更换滤波方法再做一组。所有组使用同样的重建与抗过曝逻辑。汇总真实 PSNR、SSIM、饱和比例和主要现象，不以预设的指标优劣替代实验结果。
+
+### 4. 最终交付
+
+- 完整源码、依赖文件、统一运行入口。
+- 原图、增强图、照明与反射分量对比图。
+- 五种算法横向对比，配对数据集 PSNR、SSIM、时间统计和最小消融实验。
+- 报告包含 Retinex 原理、改进算法流程、实验环境、数据与参数、定量表格、视觉对比及不足分析。
+
+验收：改进算法正常运行，避免明显色偏、过曝、光晕与噪声放大；全部算法在相同输入和评价口径下完成真实对比。确认代码可从干净环境安装并运行后提交版本。
+
+## 参考资料
+
+- [OpenCV 中基于 Retinex 的图像增强实现](https://cloud.tencent.com/developer/article/1601447)
+- [LOL 数据集及 Deep Retinex Decomposition 项目](https://daooshee.github.io/BMVC2018website/)
+- [scikit-image 图像评价指标](https://scikit-image.org/docs/stable/api/skimage.metrics.html)
+
