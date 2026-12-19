@@ -7,7 +7,7 @@ import struct
 import sys
 from pathlib import Path
 
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 DEFAULT_ROOT = Path("data/testbench/lol_v1_10")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 

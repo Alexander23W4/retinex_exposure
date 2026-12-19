@@ -1,0 +1,21 @@
+{
+  "gamma": 0.5,
+  "clahe_clip_limit": 2.0,
+  "clahe_tile_grid_size": 8,
+  "ssr_sigma": 30.0,
+  "msr_sigmas": [15, 80, 250],
+  "improved": {
+    "illumination_method": "guided",
+    "adaptive_gamma": true,
+    "denoise": true,
+    "sharpen": true,
+    "target": 0.45,
+    "max_gain": 6.0,
+    "fixed_gamma": 0.5,
+    "guided_radius": 15,
+    "guided_eps": 0.001,
+    "gaussian_sigma": 15.0,
+    "denoise_sigma_color": 0.1,
+    "sharpen_strength": 0.3
+  }
+}

@@ -25,11 +25,13 @@ def gamma(img, gamma=0.5):
     提升对比度
     提升细节, 但是也会放大噪声
 """
-def clahe(img):
+def clahe(img, clip_limit=2.0, tile_grid_size=8):
     """Equalize local contrast on the Lab lightness channel."""
     lab = cv2.cvtColor(img, cv2.COLOR_RGB2LAB)
     lightness = np.rint(lab[..., 0] * (255.0 / 100.0)).astype(np.uint8)
-    equalizer = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    if not math.isfinite(clip_limit) or clip_limit <= 0 or type(tile_grid_size) is not int or tile_grid_size < 1:
+        raise ValueError("CLAHE requires a positive clip limit and grid size")
+    equalizer = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=(tile_grid_size, tile_grid_size))
     lab[..., 0] = equalizer.apply(lightness).astype(np.float32) * (100.0 / 255.0)
 
     rgb = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)

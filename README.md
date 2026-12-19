@@ -52,7 +52,7 @@ make run ALG=improved IMG=data/demo/test.png
 python -m src.main --input data/demo/test.png --algorithm improved --output build/single
 ```
 
-`ALG` 可选 `gamma`、`clahe`、`ssr`、`msr`、`improved`。参数 `GAMMA` 用于 Gamma 基线，`SIGMA` 用于 SSR。
+`ALG` 可选 `gamma`、`clahe`、`ssr`、`msr`、`improved`。默认参数来自 `config/algorithms.json`。可用 `GAMMA` 覆盖 Gamma 基线，`SIGMA` 覆盖 SSR。
 
 ## 3. 批量查看测试集
 
@@ -67,7 +67,7 @@ make tb
 xdg-open build/testbench/index.html
 ```
 
-`make testbench` 与 `make tb` 等效。每张图的子目录包含输入、各算法结果、`comparison.png` 和改进算法的分解图。HTML 页面可打开并排对比图及单独结果。
+每张图的子目录包含输入、各算法结果、`comparison.png` 和改进算法的分解图。HTML 页面可打开并排对比图及单独结果。
 
 默认先将长边缩至最多 1280 像素，便于 CPU 预览。可按需要调整。
 
@@ -81,15 +81,19 @@ make tb TB_MAX_SIDE=0 TB_OUT=build/tb-original
 
 查看时选取明暗反差明显的区域，比较暗部纹理、天空高光、颜色、噪声和光晕。TM-DIED 没有成对的正常曝光参考图，适合做视觉对比。
 
-## 4. 算法与参数
+## 4. 算法参数
 
-| 算法 | 处理方式 | 默认参数 |
-| --- | --- | --- |
-| Gamma | 对 RGB 通道做幂变换 | γ = 0.5 |
-| CLAHE | 在 Lab 亮度通道进行局部直方图均衡 | clipLimit = 2，网格 8×8 |
-| SSR | 用单尺度高斯估计光照，计算对数响应并拉伸 | σ = 30 |
-| MSR | 对多个尺度的对数响应取平均，再拉伸 | σ = 15、80、250 |
-| Improved | 引导滤波估计光照，自适应 Gamma，按光照去噪与锐化，再重建 | 见 `src/algorithms.py` |
+默认参数统一保存在 `config/algorithms.json`。`make run` 和 `make tb` 每次运行都会读取该文件。也可以通过 `CONFIG=路径` 临时使用另一份参数文件。
+
+| 算法 | 参数 |
+| --- | --- |
+| Gamma | `gamma` |
+| CLAHE | `clahe_clip_limit`、`clahe_tile_grid_size` |
+| SSR | `ssr_sigma` |
+| MSR | `msr_sigmas` |
+| Improved | `improved` 内的光照估计、Gamma、增益、去噪和锐化参数 |
+
+`src/algorithms.py` 实现算法，命令入口把配置传给对应函数。JSON 中的参数也可以手动调整。`GAMMA` 和 `SIGMA` 可临时覆盖 Gamma 和 SSR 的值，不会改写参数文件。
 
 SSR 和 MSR 的单尺度响应为
 
@@ -97,83 +101,119 @@ $$
 S_\sigma=\log(I+\epsilon)-\log(G_\sigma*I+\epsilon).
 $$
 
-MSR 对三个尺度的响应取平均。两者使用全部通道共同的第 1 和第 99 百分位拉伸，响应范围接近零时返回原图。
+MSR 对多个尺度的响应取平均。两者使用全部通道共同的第 1 和第 99 百分位拉伸，响应范围接近零时返回原图。
 
-改进算法先取 RGB 最大通道作为初始光照，用引导滤波保留边缘。设估计光照为 $L$，反射分量为 $R=I/L$。光照中位数用于计算 Gamma，增强增益上限为 6。反射分量经过光照加权的双边滤波和细节增强，重建时限制共享光照，减少 RGB 通道截断。
+Improved 先取 RGB 最大通道作为初始光照，用引导滤波保留边缘。设估计光照为 $L$，反射分量为 $R=I/L$。光照中位数用于计算 Gamma，增强增益受 `max_gain` 限制。反射分量经过光照加权的双边滤波和细节增强，重建时限制共享光照，减少 RGB 通道截断。
 
-## 5. 检查本地 LOL 配对样本
+## 5. 选择图片
 
-项目附带 [LOL-v1](https://daooshee.github.io/BMVC2018website/) 官方测试集中的 10 对样本。每对包含一张低光图和一张同名正常曝光参考图。来源、划分和文件校验值记录在 `data/testbench/lol_v1_10/manifest.json`，图片署名见同目录的 README。
-
-克隆或更新仓库后可直接检查配对与文件校验值，无需额外下载。
+`make tune`、`make eval`、`make ablation` 和 `make tb` 都支持小写的 `target=`。可以指定目录、单张图片，或用逗号分隔多张图片路径。路径含空格时，把整个参数用引号包住。
 
 ```bash
-make check-lol
+make tb target=data/testbench/tm_died
+make tb target=data/testbench/tm_died/26_51093423686_o.jpg TB_OUT=build/tb-one
+make tb 'target=26_51093423686_o.jpg,77_51093426036_o.jpg' TB_OUT=build/tb-two
 ```
 
-`make data-lol` 也会执行同一检查。开发集包含 3 对图，用于调参。测试集包含其余 7 对，用于评价和消融。这是 LOL-v1 测试集的子集，结果不能作为完整测试集成绩。
+`tb` 也支持没有参考图的目录。指定文件名时，程序会在 `TB_DIR` 下查找。默认输出到 `build/testbench/index.html`，可用 `TB_OUT` 分开保存多次结果。
 
-## 6. 调参、批量评价与消融
+配对命令需要低光图和同名参考图。推荐使用包含 `low/` 与 `high/` 的目录，或直接指定 `low/` 中的图片。程序根据同名文件匹配参考图。
 
-先在 3 对开发图上尝试目标亮度、最大增益、去噪强度和锐化强度。每次只调整一个参数，其他参数保持默认值。程序按开发集平均 PSNR 选择配置，PSNR 相同时比较 SSIM。
+```bash
+make tune target=data/testbench/lol_v1_10/low/1.png
+make eval 'target=22.png,23.png'
+make ablation target=data/testbench/lol_v1_10
+make eval target=/path/to/my_pairs
+```
+
+上述 `22.png,23.png` 会从默认低光目录查找。自定义配对目录应包含 `low/文件名` 和 `high/文件名`。也可以设置 `DEV_LOW`、`DEV_HIGH` 或 `EVAL_LOW`、`EVAL_HIGH` 来指定目录。显式传入 `target` 时默认处理所选全部图片。调参用图和最终评价用图建议分开选择。
+
+不传 `target` 时，项目使用 [LOL-v1](https://daooshee.github.io/BMVC2018website/) 官方测试集中的 10 对样本，按 `data/testbench/lol_v1_10/manifest.json` 划分。`tune` 使用 3 对开发图，`eval` 和 `ablation` 使用其余 7 对。来源与署名见该目录 README。结果属于这个子集。
+
+## 6. 调参、评价和应用
+
+先运行调参，再查看候选参数的评价和消融结果。
 
 ```bash
 make tune
 cat build/tuning/best_config.json
+make eval
+make ablation
 ```
 
-随后固定配置，在 7 对测试图上比较输入图和 Gamma、CLAHE、SSR、MSR、Improved。消融分别将引导滤波换成高斯滤波、将自适应 Gamma 换成固定 Gamma、关闭去噪或关闭锐化。
+`tune` 从当前参数出发，分别尝试 Improved 的目标亮度、最大增益、去噪强度和锐化强度。每次改变一个参数，按开发集平均 PSNR 选择结果，PSNR 相同时比较 SSIM。完整候选配置写入 `build/tuning/best_config.json`。其他算法参数保持原值。
+
+`eval` 比较输入图与五种算法，`ablation` 分别替换光照估计、关闭自适应 Gamma、去噪或锐化。若候选文件存在，两者默认使用该文件，否则使用当前参数文件。运行时会显示所用路径。可以显式指定参数文件。
 
 ```bash
-make evaluate CONFIG=build/tuning/best_config.json
+make eval CONFIG=config/algorithms.json
 make ablation CONFIG=build/tuning/best_config.json
 ```
 
-不传 `CONFIG` 时使用 Improved 默认参数。可先用少量图片检查流程。MSR 的大尺度高斯滤波在 CPU 上可能较慢。
-
-```bash
-make evaluate EVAL_LIMIT=2 EVAL_OUT=build/eval-preview
-make ablation EVAL_LIMIT=2 ABL_OUT=build/ablation-preview
-```
-
-查看全部 10 对图可运行 `make evaluate EVAL_SPLIT=all EVAL_OUT=build/eval-all`。其中包含调参用图，结果应与默认测试集分开保存。
-
-评价保存到 `build/evaluation/`，消融保存到 `build/ablation/`，调参保存到 `build/tuning/`。其中 `metrics.csv` 包含逐图结果和尺寸，`summary.csv` 包含各方法的逐图均值，`run_config.json` 记录参数与运行环境。评价和消融还会在 `examples/` 中保存前 3 对图的对比图和亮度直方图，可通过 `EVAL_EXAMPLES` 调整数量。
+评价与消融结果分别保存在 `build/evaluation/` 和 `build/ablation/`。`metrics.csv` 保存逐图指标，`summary.csv` 保存均值，`run_config.json` 记录参数和环境。`examples/` 保存前 3 对图的对比图与直方图。可用 `EVAL_EXAMPLES` 调整数量。
 
 | 指标 | 计算方式 |
 | --- | --- |
 | PSNR | RGB 图像与参考图比较，`data_range=1.0` |
 | SSIM | RGB 图像与参考图比较，`data_range=1.0`，`channel_axis=-1` |
 | 平均亮度 | RGB 加权值，权重为 0.2126、0.7152、0.0722 |
-| 平均色彩饱和度 | 每个像素的最大与最小通道之差除以最大通道，黑色记为 0，再取均值 |
+| 平均色彩饱和度 | 每个像素的最大与最小通道之差除以最大通道，再取均值 |
 | 高亮比例 | 至少一个 RGB 通道达到 0.98 的像素占比 |
 | 运行时间 | 仅统计算法处理时间，单位为毫秒 |
 
-可用 `EVAL_ARGS` 覆盖参数，例如 `make evaluate EVAL_ARGS="--target 0.5"`。直接运行 CLI 时可用 `python -m src.evaluate --help` 查看选项。评价要求低光图与参考图文件名及尺寸一致。
+可先在自然风光测试图上预览候选结果，和当前结果分别保存。
+
+```bash
+make tb TB_OUT=build/tb-before
+make tb CONFIG=build/tuning/best_config.json TB_OUT=build/tb-preview
+xdg-open build/tb-preview/index.html
+```
+
+确认效果后执行 `make apply`，将候选配置写入 `config/algorithms.json`。之后 `make tb`、`make run` 和下一次 `make tune` 默认读取新参数。
+
+```bash
+make apply
+git diff -- config/algorithms.json
+make tb TB_OUT=build/tb-applied
+xdg-open build/tb-applied/index.html
+```
+
+可用 `TUNED=路径` 选择其他候选文件，或用 `PARAMS=路径` 指定默认参数文件。配对集分数提高不保证自然风光图效果一定提高，请同时查看对比图中的暗部、颜色、噪声和高光。
+
+常用选项还包括 `TUNE_OUT`、`EVAL_OUT`、`ABL_OUT`、`TUNE_LIMIT`、`EVAL_LIMIT`。例如 `make eval target=/path/to/my_pairs EVAL_OUT=build/my-eval`。直接运行 `python -m src.evaluate --help` 可查看 CLI 选项。
 
 ## 项目结构
 
 ```text
+config/algorithms.json  # 默认算法参数
 src/
-  algorithms.py       # 五种增强算法
-  main.py             # 单图 CLI 与读写
-  visualize.py        # 分解图
-  testbench.py        # 批处理与 HTML 对比页面
-  prepare_lol.py      # 检查本地配对和数据划分
-  evaluate.py         # 评价、调参与消融入口
-  metrics.py          # 图像指标
-tests/                # 算法和测试集回归测试
+  algorithms.py        # 增强算法
+  parameters.py        # 读取、校验和应用参数
+  targets.py           # 选择图片与配对
+  main.py              # 单图 CLI 与读写
+  visualize.py         # 分解图
+  testbench.py         # 批处理与 HTML 对比页面
+  prepare_lol.py       # 检查本地配对和数据划分
+  evaluate.py          # 评价、调参与消融入口
+  metrics.py           # 图像指标
+tests/                 # 回归测试
 data/
-  demo/               # 演示图
-  testbench/tm_died/  # 20 张视觉测试图
+  demo/                # 演示图
+  testbench/tm_died/   # 20 张视觉测试图
   testbench/lol_v1_10/ # 10 对 LOL 图片与划分记录
-build/                # 运行结果
+build/                 # 运行结果
 ```
 
 运行单元测试
 
 ```bash
 python -m unittest discover -s tests -v
+```
+
+检查本地 LOL 样本与校验值
+
+```bash
+python -m src.prepare_lol
 ```
 
 参考资料 [LOL 数据集](https://daooshee.github.io/BMVC2018website/)、[TM-DIED](https://sites.google.com/site/vonikakis/datasets/tm-died)、[scikit-image 指标](https://scikit-image.org/docs/stable/api/skimage.metrics.html)。

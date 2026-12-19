@@ -15,6 +15,7 @@ from src.algorithms import ImprovedConfig
 from src.evaluate import build_methods, evaluate_dataset, tuning_candidates
 from src.main import save_image
 from src.metrics import image_metrics
+from src.parameters import AlgorithmParameters, load_parameters
 from src.prepare_lol import DEFAULT_ROOT, paired_files, select_pairs, verify_dataset
 
 
@@ -63,7 +64,7 @@ class LolWorkflowTests(unittest.TestCase):
         self.assertEqual(values["mean_saturation"], 0)
         with self.assertRaises(ValueError):
             ImprovedConfig(max_gain=0)
-        _, configs = build_methods("ablation", ImprovedConfig(), 0.5, 30)
+        _, configs = build_methods("ablation", AlgorithmParameters())
         self.assertEqual(configs["gaussian_light"].illumination_method, "gaussian")
         self.assertFalse(configs["fixed_gamma"].adaptive_gamma)
         self.assertFalse(configs["no_denoise"].denoise)
@@ -79,11 +80,15 @@ class LolWorkflowTests(unittest.TestCase):
             image = np.full((12, 12, 3), 0.4, dtype=np.float32)
             save_image(low / "a.png", image)
             save_image(high / "a.png", image)
+            parameters = replace(load_parameters(), gamma=0.8, msr_sigmas=(5, 20))
             with patch("src.evaluate.algorithms.improved", side_effect=lambda image, config: (image, {})):
-                rows = evaluate_dataset(low, high, output, mode="tune", examples=0)
+                rows = evaluate_dataset(low, high, output, mode="tune", parameters=parameters, examples=0)
             self.assertGreater(len(rows), 1)
             for name in ("metrics.csv", "summary.csv", "run_config.json", "best_config.json"):
                 self.assertTrue((output / name).is_file())
+            self.assertEqual(load_parameters(output / "best_config.json").improved, load_parameters().improved)
+            self.assertEqual(load_parameters(output / "best_config.json").gamma, 0.8)
+            self.assertEqual(load_parameters(output / "best_config.json").msr_sigmas, (5, 20))
 
 
 if __name__ == "__main__":

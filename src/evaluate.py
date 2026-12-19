@@ -14,25 +14,14 @@ import numpy as np
 import skimage
 
 from . import algorithms
-from .algorithms import ImprovedConfig
 from .main import load_image, positive_float, save_image
 from .metrics import brightness, image_metrics
-from .prepare_lol import DEFAULT_ROOT, paired_files, select_pairs
+from .parameters import load_parameters, write_parameters
+from .prepare_lol import DEFAULT_ROOT
+from .targets import selected_pairs
 from .testbench import comparison_image, nonnegative_int, preview
 
 METRICS = ("psnr", "ssim", "mean_brightness", "mean_saturation", "saturation_ratio", "ms")
-
-
-def load_config(path):
-    if path is None:
-        return ImprovedConfig()
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError("Configuration must be a JSON object")
-    try:
-        return ImprovedConfig(**data)
-    except TypeError as error:
-        raise ValueError(f"Invalid configuration: {error}") from error
 
 
 def tuning_candidates(base):
@@ -53,14 +42,16 @@ def tuning_candidates(base):
     return candidates
 
 
-def build_methods(mode, config, gamma, sigma):
+def build_methods(mode, parameters):
+    config = parameters.improved
     if mode == "compare":
         methods = {
             "input": lambda image: image,
-            "gamma": lambda image: algorithms.gamma(image, gamma),
-            "clahe": algorithms.clahe,
-            "ssr": lambda image: algorithms.ssr(image, sigma),
-            "msr": algorithms.msr,
+            "gamma": lambda image: algorithms.gamma(image, parameters.gamma),
+            "clahe": lambda image: algorithms.clahe(image, parameters.clahe_clip_limit,
+                                                   parameters.clahe_tile_grid_size),
+            "ssr": lambda image: algorithms.ssr(image, parameters.ssr_sigma),
+            "msr": lambda image: algorithms.msr(image, parameters.msr_sigmas),
             "improved": lambda image: algorithms.improved(image, config)[0],
         }
         return methods, {"improved": config}
@@ -109,14 +100,13 @@ def write_histogram(path, images):
     figure.savefig(path, dpi=120)
 
 
-def evaluate_dataset(low_dir, high_dir, output, mode="compare", config=None,
-                     gamma=0.5, sigma=30.0, limit=0, examples=3,
-                     split_manifest=None, split="all"):
-    config = ImprovedConfig() if config is None else config
-    pairs = select_pairs(paired_files(low_dir, high_dir), split_manifest, split)
+def evaluate_dataset(low_dir, high_dir, output, mode="compare", parameters=None,
+                     limit=0, examples=3, split_manifest=None, split="all", input_target=None):
+    parameters = load_parameters() if parameters is None else parameters
+    pairs = selected_pairs(low_dir, high_dir, split_manifest, split, input_target)
     if limit:
         pairs = pairs[:limit]
-    methods, configs = build_methods(mode, config, gamma, sigma)
+    methods, configs = build_methods(mode, parameters)
     output.mkdir(parents=True, exist_ok=True)
     rows = []
     for number, (low_path, high_path) in enumerate(pairs, 1):
@@ -152,10 +142,12 @@ def evaluate_dataset(low_dir, high_dir, output, mode="compare", config=None,
     write_csv(output / "metrics.csv", ("image", "height", "width", "method", *METRICS), rows)
     write_csv(output / "summary.csv", ("method", "count", *METRICS), summary)
     metadata = {
-        "mode": mode, "low_dir": str(low_dir), "high_dir": str(high_dir),
+        "mode": mode, "low_dir": str(pairs[0][0].parent), "high_dir": str(pairs[0][1].parent),
+        "input_target": input_target, "parameters": asdict(parameters),
         "split": split, "split_manifest": str(split_manifest) if split_manifest else None,
-        "files": [low.name for low, _ in pairs], "gamma_baseline": gamma, "ssr_sigma": sigma,
-        "msr_sigmas": [15, 80, 250], "improved_configs": {name: asdict(cfg) for name, cfg in configs.items()},
+        "files": [low.name for low, _ in pairs], "gamma_baseline": parameters.gamma,
+        "ssr_sigma": parameters.ssr_sigma, "msr_sigmas": parameters.msr_sigmas,
+        "improved_configs": {name: asdict(cfg) for name, cfg in configs.items()},
         "metrics": {"data_range": 1.0, "ssim_channel_axis": -1, "saturation_threshold": 0.98,
                     "brightness_rgb_weights": [0.2126, 0.7152, 0.0722],
                     "time": "algorithm only, milliseconds", "aggregation": "mean of per-image metrics"},
@@ -165,8 +157,7 @@ def evaluate_dataset(low_dir, high_dir, output, mode="compare", config=None,
     (output / "run_config.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     if mode == "tune":
         best = max(summary, key=lambda row: (row["psnr"], row["ssim"]))
-        (output / "best_config.json").write_text(json.dumps(asdict(configs[best["method"]]), indent=2),
-                                                 encoding="utf-8")
+        write_parameters(output / "best_config.json", replace(parameters, improved=configs[best["method"]]))
         print(f"Best development PSNR: {best['method']} ({best['psnr']:.3f} dB)")
     return summary
 
@@ -177,27 +168,30 @@ def main(argv=None):
     parser.add_argument("--high", type=Path, default=DEFAULT_ROOT / "high")
     parser.add_argument("--output", type=Path, default=Path("build/evaluation"))
     parser.add_argument("--mode", choices=("compare", "ablation", "tune"), default="compare")
-    parser.add_argument("--config", type=Path, help="JSON ImprovedConfig, such as build/tuning/best_config.json")
+    parser.add_argument("--config", type=Path, help="Parameter JSON, defaulting to config/algorithms.json")
+    parser.add_argument("--input-target", help="Image directory, paired root, or comma-separated low image paths")
     parser.add_argument("--split-manifest", type=Path, help="Manifest defining dev and test filenames")
     parser.add_argument("--split", choices=("all", "dev", "test"), default="all")
     parser.add_argument("--limit", type=nonnegative_int, default=0)
     parser.add_argument("--examples", type=nonnegative_int, default=3)
-    parser.add_argument("--gamma", type=positive_float, default=0.5, help="Gamma baseline exponent")
-    parser.add_argument("--sigma", type=positive_float, default=30.0, help="SSR Gaussian sigma")
+    parser.add_argument("--gamma", type=positive_float, help="Override the Gamma baseline exponent")
+    parser.add_argument("--sigma", type=positive_float, help="Override the SSR Gaussian sigma")
     for field in ("target", "max_gain", "fixed_gamma", "guided_eps", "gaussian_sigma",
                   "denoise_sigma_color", "sharpen_strength"):
         parser.add_argument("--" + field.replace("_", "-"), type=float, default=None)
     parser.add_argument("--guided-radius", type=int, default=None)
     args = parser.parse_args(argv)
     try:
-        config = load_config(args.config)
+        parameters = load_parameters(args.config)
         overrides = {field: getattr(args, field) for field in
                      ("target", "max_gain", "fixed_gamma", "guided_eps", "gaussian_sigma",
                       "denoise_sigma_color", "sharpen_strength", "guided_radius")
                      if getattr(args, field) is not None}
-        config = replace(config, **overrides)
-        evaluate_dataset(args.low, args.high, args.output, args.mode, config,
-                         args.gamma, args.sigma, args.limit, args.examples, args.split_manifest, args.split)
+        parameters = replace(parameters, improved=replace(parameters.improved, **overrides),
+                             gamma=args.gamma if args.gamma is not None else parameters.gamma,
+                             ssr_sigma=args.sigma if args.sigma is not None else parameters.ssr_sigma)
+        evaluate_dataset(args.low, args.high, args.output, args.mode, parameters,
+                         args.limit, args.examples, args.split_manifest, args.split, args.input_target)
         print(f"Results: {args.output}")
         return 0
     except (OSError, ValueError, cv2.error) as error:

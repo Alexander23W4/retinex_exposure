@@ -2,7 +2,9 @@
 
 import argparse
 import html
+import json
 import sys
+from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import quote
 
@@ -11,10 +13,11 @@ import numpy as np
 
 from . import algorithms
 from .main import load_image, positive_float, save_image
+from .parameters import load_parameters
+from .targets import image_sources
 from .visualize import render_decomposition
 
 ALGORITHMS = ("gamma", "clahe", "ssr", "msr", "improved")
-IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 
 def nonnegative_int(value):
@@ -56,7 +59,8 @@ def comparison_image(panels):
     return canvas.astype(np.float32) / np.float32(255)
 
 
-def process_image(source, output, names, max_side, gamma, sigma):
+def process_image(source, output, names, max_side, parameters=None):
+    parameters = load_parameters() if parameters is None else parameters
     image = resize_input(load_image(source), max_side)
     folder = output / source.name
     folder.mkdir(parents=True, exist_ok=True)
@@ -64,15 +68,15 @@ def process_image(source, output, names, max_side, gamma, sigma):
     panels = [("Input", preview(image))]
     for name in names:
         if name == "gamma":
-            result = algorithms.gamma(image, gamma=gamma)
+            result = algorithms.gamma(image, gamma=parameters.gamma)
         elif name == "clahe":
-            result = algorithms.clahe(image)
+            result = algorithms.clahe(image, parameters.clahe_clip_limit, parameters.clahe_tile_grid_size)
         elif name == "ssr":
-            result = algorithms.ssr(image, sigma=sigma)
+            result = algorithms.ssr(image, sigma=parameters.ssr_sigma)
         elif name == "msr":
-            result = algorithms.msr(image)
+            result = algorithms.msr(image, parameters.msr_sigmas)
         else:
-            result, maps = algorithms.improved(image)
+            result, maps = algorithms.improved(image, parameters.improved)
             save_image(folder / "decomposition.png", render_decomposition(image, result, maps))
             del maps
         save_image(folder / f"{name}.png", result)
@@ -101,11 +105,12 @@ def write_index(output, sources, names, max_side):
     page = (
         '<!doctype html><html lang="en"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<title>TM-DIED testbench</title><style>'
+        '<title>Image testbench</title><style>'
         'body{font:16px system-ui,sans-serif;max-width:1320px;margin:24px auto;padding:0 16px;'
         'background:#181818;color:#eee}section{margin:32px 0}img{max-width:100%;height:auto}'
         'a{color:#9bcaff}h2{overflow-wrap:anywhere}</style>'
-        f'<h1>TM-DIED testbench</h1><p>{len(sources)} images, {resolution}</p>'
+        f'<h1>Image testbench</h1><p>{len(sources)} images, {resolution} · '
+        '<a href="run_config.json">Parameters</a></p>'
         + "".join(sections) + "</html>"
     )
     (output / "index.html").write_text(page, encoding="utf-8")
@@ -114,25 +119,26 @@ def write_index(output, sources, names, max_side):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, default=Path("data/testbench/tm_died"))
+    parser.add_argument("--input-target", help="Image directory or comma-separated image paths")
     parser.add_argument("--output", type=Path, default=Path("build/testbench"))
     parser.add_argument("--algorithms", nargs="+", choices=ALGORITHMS, default=ALGORITHMS)
     parser.add_argument("--max-side", type=nonnegative_int, default=1280,
                         help="resize before processing; 0 keeps the original resolution")
     parser.add_argument("--limit", type=nonnegative_int, default=0, help="maximum images, 0 means all")
-    parser.add_argument("--gamma", type=positive_float, default=0.5)
-    parser.add_argument("--sigma", type=positive_float, default=30)
+    parser.add_argument("--config", type=Path, help="Algorithm parameter JSON")
+    parser.add_argument("--gamma", type=positive_float, help="Override the Gamma exponent")
+    parser.add_argument("--sigma", type=positive_float, help="Override the SSR Gaussian sigma")
     args = parser.parse_args(argv)
     if len(set(args.algorithms)) != len(args.algorithms):
         parser.error("algorithm names must be unique")
     if "improved" in args.algorithms and not callable(getattr(getattr(cv2, "ximgproc", None), "guidedFilter", None)):
         parser.error("improved requires opencv-contrib-python with ximgproc.guidedFilter")
     try:
-        if not args.input_dir.is_dir():
-            raise ValueError(f"Input directory does not exist: {args.input_dir}")
-        sources = sorted(
-            (p for p in args.input_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES),
-            key=lambda p: p.name.casefold(),
-        )
+        parameters = load_parameters(args.config)
+        parameters = replace(parameters,
+                             gamma=args.gamma if args.gamma is not None else parameters.gamma,
+                             ssr_sigma=args.sigma if args.sigma is not None else parameters.ssr_sigma)
+        sources = image_sources(args.input_dir, args.input_target)
         if args.limit:
             sources = sources[:args.limit]
         if not sources:
@@ -142,12 +148,14 @@ def main(argv=None):
         for number, source in enumerate(sources, 1):
             print(f"[{number}/{len(sources)}] {source.name}", flush=True)
             try:
-                process_image(source, args.output, args.algorithms, args.max_side, args.gamma, args.sigma)
+                process_image(source, args.output, args.algorithms, args.max_side, parameters)
                 completed.append(source)
             except (OSError, ValueError, cv2.error) as error:
                 failed.append(source)
                 print(f"Failed {source.name}: {error}", file=sys.stderr)
         write_index(args.output, completed, args.algorithms, args.max_side)
+        (args.output / "run_config.json").write_text(json.dumps(asdict(parameters), indent=2) + "\n",
+                                                     encoding="utf-8")
         print(f"Report: {args.output / 'index.html'}")
         return 1 if failed else 0
     except (OSError, ValueError) as error:

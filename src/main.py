@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 
 from . import algorithms
+from .parameters import load_parameters
 
 
 def load_image(path: Path) -> np.ndarray:
@@ -60,22 +61,24 @@ def main(argv=None) -> None:
         "--algorithm", choices=("gamma", "clahe", "ssr", "msr", "improved"), required=True
     )
     parser.add_argument("--output", type=Path, required=True, help="output directory")
-    parser.add_argument("--gamma", type=positive_float, default=0.5, help="Gamma exponent")
-    parser.add_argument("--sigma", type=positive_float, default=30, help="SSR Gaussian sigma")
+    parser.add_argument("--config", type=Path, help="Algorithm parameter JSON")
+    parser.add_argument("--gamma", type=positive_float, help="Override the Gamma exponent")
+    parser.add_argument("--sigma", type=positive_float, help="Override the SSR Gaussian sigma")
     args = parser.parse_args(argv)
 
     try:
+        parameters = load_parameters(args.config)
         image = load_image(args.input)
         if args.algorithm == "gamma":
-            result = algorithms.gamma(image, gamma=args.gamma)
+            result = algorithms.gamma(image, gamma=args.gamma if args.gamma is not None else parameters.gamma)
         elif args.algorithm == "clahe":
-            result = algorithms.clahe(image)
+            result = algorithms.clahe(image, parameters.clahe_clip_limit, parameters.clahe_tile_grid_size)
         elif args.algorithm == "ssr":
-            result = algorithms.ssr(image, sigma=args.sigma)
+            result = algorithms.ssr(image, sigma=args.sigma if args.sigma is not None else parameters.ssr_sigma)
         elif args.algorithm == "msr":
-            result = algorithms.msr(image)
+            result = algorithms.msr(image, parameters.msr_sigmas)
         else:
-            result, maps = algorithms.improved(image)
+            result, maps = algorithms.improved(image, parameters.improved)
 
         if not isinstance(result, np.ndarray) or result.shape != image.shape:
             raise ValueError("Algorithm output must match the input image shape.")
