@@ -36,7 +36,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -c "import cv2, numpy, skimage, matplotlib; assert callable(cv2.ximgproc.guidedFilter); print('OK', cv2.__version__)"
-python main.py --help
+python -m src.main --help
 ```
 
 依赖检查应打印 `OK` 和 OpenCV 版本。新终端中可再次运行 `source .venv/bin/activate` 激活环境。
@@ -49,11 +49,11 @@ retinex_exposure/
 ├── .gitignore
 ├── requirements.txt
 ├── Makefile
-├── main.py          # CLI、读写图像、算法调度
 ├── src/
 │   ├── __init__.py
-│   └── algorithms.py # Gamma、CLAHE、SSR、MSR，预留改进 Retinex 接口
-├── evaluate.py      # Part 2：批量评价与对比图
+│   ├── main.py       # CLI、读写图像、算法调度
+│   ├── algorithms.py # Gamma、CLAHE、SSR、MSR，预留改进 Retinex 接口
+│   └── evaluate.py   # Part 2 新增的批量评价模块
 ├── data/
 │   ├── demo/        # test.png 为合成的低光测试图
 │   ├── low/         # 低光图像
@@ -96,7 +96,7 @@ def improved(img):
 四种对照算法通过同一个 CLI 入口运行。
 
 ```bash
-.venv/bin/python main.py --input data/demo/test.png --algorithm gamma --output build/gamma
+.venv/bin/python -m src.main --input data/demo/test.png --algorithm gamma --output build/gamma
 ```
 
 CLI 支持 `gamma`、`clahe`、`ssr`、`msr`。`improved` 在 Part 2 接入。运行成功后统一保存到 `<output>/result.png`。`--gamma` 控制 Gamma 指数，`--sigma` 控制 SSR 的高斯尺度。
@@ -146,12 +146,12 @@ make run ALG=msr   IMG=data/demo/test.png
 - 所有算法能够运行，输出尺寸一致、色彩通道正确。
 - 无 NaN、Inf；全黑图、常量图、强亮区域均可处理。
 - 传统算法能形成基本亮度提升或对比度改善的对照结果。
-- `main.py` 和 `src/algorithms.py` 已通过统一接口接通，依赖文件与 Makefile 可复现。
+- `src/main.py` 和 `src/algorithms.py` 已通过统一接口接通，依赖文件与 Makefile 可复现。
 - 提交必要源码、README、依赖文件及一张可公开分发的演示图；生成结果留在 build/。
 
 ```bash
 git status
-git add README.md requirements.txt .gitignore Makefile main.py src/
+git add README.md requirements.txt .gitignore Makefile src/
 # 如有可公开演示图片，再单独 git add data/demo/...
 git commit -m "Implement image pipeline and baseline enhancement algorithms"
 git push origin master
@@ -233,7 +233,7 @@ make run ALG=improved IMG=data/demo/test.png
 
 使用 [LOL 公开配对数据集](https://daooshee.github.io/BMVC2018website/)；从训练集取少量图片调参，最终报告使用官方测试集。低光图与正常曝光参考图按同名文件放在 data/low 和 data/high。VMware Windows 共享目录可用于传输数据（如 /mnt/hgfs/VM_shares）。
 
-新增 evaluate.py，一次遍历全部配对图片，对原图与五种增强算法计算：
+在 `src/evaluate.py` 编写批量评价，遍历全部配对图片，对原图与五种增强算法计算以下指标。
 
 | 指标 | 用途 |
 | --- | --- |
@@ -248,7 +248,7 @@ PSNR/SSIM 使用 scikit-image，所有算法统一为同尺寸 RGB 浮点图，�
 建议命令：
 
 ```bash
-.venv/bin/python evaluate.py --low data/low --high data/high --output build/evaluation
+.venv/bin/python -m src.evaluate --low data/low --high data/high --output build/evaluation
 ```
 
 输出 metrics.csv（每图每算法）、summary.csv（算法均值）、comparison.png（原图、Gamma、CLAHE、SSR、MSR、Improved、参考图）和 histogram.png（原图、改进结果、参考图亮度直方图）。选取 2～3 张典型样例和一致的局部放大区域，展示暗部细节、噪声及高光控制。

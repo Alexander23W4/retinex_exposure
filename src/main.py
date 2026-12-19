@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from src import algorithms
+from . import algorithms
 
 
 def load_image(path: Path) -> np.ndarray:
