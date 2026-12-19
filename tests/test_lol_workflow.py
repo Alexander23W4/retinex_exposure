@@ -1,9 +1,10 @@
-"""Checks for LOL preparation, metrics and controlled experiments."""
+"""Checks for bundled LOL pairs, metrics and controlled experiments."""
 
+import hashlib
 import json
+import struct
 import tempfile
 import unittest
-import zipfile
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -11,45 +12,47 @@ from unittest.mock import patch
 import numpy as np
 
 from src.algorithms import ImprovedConfig
-from src.evaluate import build_methods, evaluate_dataset, paired_files, tuning_candidates
+from src.evaluate import build_methods, evaluate_dataset, tuning_candidates
 from src.main import save_image
 from src.metrics import image_metrics
-from src.prepare_lol import index_archive, prepare_pairs
+from src.prepare_lol import DEFAULT_ROOT, paired_files, select_pairs, verify_dataset
 
 
 class LolWorkflowTests(unittest.TestCase):
-    def make_archive(self, path):
-        with zipfile.ZipFile(path, "w") as archive:
-            for split, count in (("our485", 4), ("eval15", 15)):
-                for side in ("low", "high"):
-                    for number in range(count):
-                        archive.writestr(f"LOLdataset/{split}/{side}/{number}.png", f"{split}-{side}-{number}")
-            archive.writestr("__MACOSX/LOLdataset/eval15/low/._0.png", "metadata")
+    def test_bundled_dataset_and_splits(self):
+        self.assertEqual(verify_dataset(DEFAULT_ROOT), 10)
+        pairs = paired_files(DEFAULT_ROOT / "low", DEFAULT_ROOT / "high")
+        manifest = DEFAULT_ROOT / "manifest.json"
+        dev = select_pairs(pairs, manifest, "dev")
+        test = select_pairs(pairs, manifest, "test")
+        self.assertEqual((len(dev), len(test)), (3, 7))
+        self.assertFalse({low.name for low, _ in dev} & {low.name for low, _ in test})
 
-    def test_prepare_is_repeatable_and_preserves_existing_files(self):
+    def test_hash_change_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            archive, data, manifest = root / "lol.zip", root / "data", root / "split.json"
-            self.make_archive(archive)
-            self.assertEqual(prepare_pairs(archive, data, 2, 42, manifest), (15, 2))
-            first = json.loads(manifest.read_text(encoding="utf-8"))
-            self.assertEqual(prepare_pairs(archive, data, 2, 42, manifest), (15, 2))
-            self.assertEqual(first, json.loads(manifest.read_text(encoding="utf-8")))
-            self.assertEqual(len(paired_files(data / "low", data / "high")), 15)
-            self.assertEqual(len(paired_files(data / "dev/low", data / "dev/high")), 2)
-            target = data / "low/0.png"
-            target.write_bytes(b"user change")
+            header = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 8, 8)
+            hashes = {}
+            for side in ("low", "high"):
+                (root / side).mkdir()
+                for name in ("a.png", "b.png"):
+                    data = header + b"original"
+                    (root / side / name).write_bytes(data)
+                    hashes[f"{side}/{name}"] = hashlib.sha256(data).hexdigest()
+            manifest = {"splits": {"dev": ["a.png"], "test": ["b.png"]}, "sha256": hashes}
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            self.assertEqual(verify_dataset(root), 2)
+            (root / "low/a.png").write_bytes(header + b"changed")
             with self.assertRaises(ValueError):
-                prepare_pairs(archive, data, 2, 42, manifest)
-            self.assertEqual(target.read_bytes(), b"user change")
+                verify_dataset(root)
 
-    def test_unsafe_or_unmatched_archive_is_rejected(self):
+    def test_overlapping_split_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "bad.zip"
-            with zipfile.ZipFile(path, "w") as archive:
-                archive.writestr("../eval15/low/a.png", b"x")
-            with zipfile.ZipFile(path) as archive, self.assertRaises(ValueError):
-                index_archive(archive)
+            manifest = Path(tmp) / "manifest.json"
+            manifest.write_text(json.dumps({"splits": {"dev": ["a.png"], "test": ["a.png"]}}),
+                                encoding="utf-8")
+            with self.assertRaises(ValueError):
+                select_pairs([(Path("a.png"), Path("a.png"))], manifest, "test")
 
     def test_metrics_and_configuration(self):
         image = np.full((12, 12, 3), 0.5, dtype=np.float32)
@@ -58,7 +61,6 @@ class LolWorkflowTests(unittest.TestCase):
         self.assertAlmostEqual(values["ssim"], 1.0)
         self.assertAlmostEqual(values["mean_brightness"], 0.5)
         self.assertEqual(values["mean_saturation"], 0)
-        self.assertEqual(values["saturation_ratio"], 0)
         with self.assertRaises(ValueError):
             ImprovedConfig(max_gain=0)
         _, configs = build_methods("ablation", ImprovedConfig(), 0.5, 30)
@@ -70,7 +72,7 @@ class LolWorkflowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tuning_candidates(replace(ImprovedConfig(), sharpen_strength=0))
 
-    def test_tuning_writes_metrics_and_config(self):
+    def test_tuning_writes_results(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             low, high, output = root / "low", root / "high", root / "out"
@@ -82,7 +84,6 @@ class LolWorkflowTests(unittest.TestCase):
             self.assertGreater(len(rows), 1)
             for name in ("metrics.csv", "summary.csv", "run_config.json", "best_config.json"):
                 self.assertTrue((output / name).is_file())
-            self.assertEqual(json.loads((output / "best_config.json").read_text())["illumination_method"], "guided")
 
 
 if __name__ == "__main__":

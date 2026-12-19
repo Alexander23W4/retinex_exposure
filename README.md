@@ -101,46 +101,42 @@ MSR 对三个尺度的响应取平均。两者使用全部通道共同的第 1 �
 
 改进算法先取 RGB 最大通道作为初始光照，用引导滤波保留边缘。设估计光照为 $L$，反射分量为 $R=I/L$。光照中位数用于计算 Gamma，增强增益上限为 6。反射分量经过光照加权的双边滤波和细节增强，重建时限制共享光照，减少 RGB 通道截断。
 
-## 5. 准备 LOL 配对数据
+## 5. 检查本地 LOL 配对样本
 
-[LOL-v1](https://daooshee.github.io/BMVC2018website/) 提供低光图与对应的正常曝光参考图。配对参考图可用于计算增强结果与参考图之间的差异。下面的命令从作者页面链接的 Google Drive 下载原始 ZIP，并准备数据。
+项目附带 [LOL-v1](https://daooshee.github.io/BMVC2018website/) 官方测试集中的 10 对样本。每对包含一张低光图和一张同名正常曝光参考图。来源、划分和文件校验值记录在 `data/testbench/lol_v1_10/manifest.json`，图片署名见同目录的 README。
 
-```bash
-make data-lol
-```
-
-默认将官方 15 对测试图放到 `data/low/` 和 `data/high/`，从训练集按固定随机种子抽取 10 对放到 `data/dev/low/` 和 `data/dev/high/`。开发集用于调参，测试集用于最终评价。原始 ZIP 保存在 `build/downloads/LOLdataset.zip`，划分记录和 ZIP 的 SHA-256 保存在 `build/lol_split.json`。这些数据和运行结果均由 Git 忽略。
-
-如果 Google Drive 因配额或网络原因无法下载，可从作者页面手动下载 ZIP，放在上述路径后再次执行 `make data-lol`。也可以指定现有 ZIP 的位置。
+克隆或更新仓库后可直接检查配对与文件校验值，无需额外下载。
 
 ```bash
-make data-lol LOL_ARCHIVE=/path/to/LOLdataset.zip
+make check-lol
 ```
 
-准备脚本检查文件名配对。已有同名文件内容不同时会停止，避免覆盖已有数据。更换抽样数量或种子时，可先将旧开发集移到其他目录。
+`make data-lol` 也会执行同一检查。开发集包含 3 对图，用于调参。测试集包含其余 7 对，用于评价和消融。这是 LOL-v1 测试集的子集，结果不能作为完整测试集成绩。
 
 ## 6. 调参、批量评价与消融
 
-先在开发集上尝试目标亮度、最大增益、去噪强度和锐化强度。每次只调整一个参数，其他参数保持默认值。程序按开发集平均 PSNR 选择配置，PSNR 相同时比较 SSIM。
+先在 3 对开发图上尝试目标亮度、最大增益、去噪强度和锐化强度。每次只调整一个参数，其他参数保持默认值。程序按开发集平均 PSNR 选择配置，PSNR 相同时比较 SSIM。
 
 ```bash
 make tune
 cat build/tuning/best_config.json
 ```
 
-随后固定配置，在独立测试集上比较输入图和 Gamma、CLAHE、SSR、MSR、Improved。消融分别将引导滤波换成高斯滤波、将自适应 Gamma 换成固定 Gamma、关闭去噪或关闭锐化。
+随后固定配置，在 7 对测试图上比较输入图和 Gamma、CLAHE、SSR、MSR、Improved。消融分别将引导滤波换成高斯滤波、将自适应 Gamma 换成固定 Gamma、关闭去噪或关闭锐化。
 
 ```bash
 make evaluate CONFIG=build/tuning/best_config.json
 make ablation CONFIG=build/tuning/best_config.json
 ```
 
-不传 `CONFIG` 时使用 Improved 默认参数。可先用少量图片检查流程，完整评价会处理全部测试图。MSR 的大尺度高斯滤波在 CPU 上可能较慢。
+不传 `CONFIG` 时使用 Improved 默认参数。可先用少量图片检查流程。MSR 的大尺度高斯滤波在 CPU 上可能较慢。
 
 ```bash
 make evaluate EVAL_LIMIT=2 EVAL_OUT=build/eval-preview
 make ablation EVAL_LIMIT=2 ABL_OUT=build/ablation-preview
 ```
+
+查看全部 10 对图可运行 `make evaluate EVAL_SPLIT=all EVAL_OUT=build/eval-all`。其中包含调参用图，结果应与默认测试集分开保存。
 
 评价保存到 `build/evaluation/`，消融保存到 `build/ablation/`，调参保存到 `build/tuning/`。其中 `metrics.csv` 包含逐图结果和尺寸，`summary.csv` 包含各方法的逐图均值，`run_config.json` 记录参数与运行环境。评价和消融还会在 `examples/` 中保存前 3 对图的对比图和亮度直方图，可通过 `EVAL_EXAMPLES` 调整数量。
 
@@ -163,16 +159,14 @@ src/
   main.py             # 单图 CLI 与读写
   visualize.py        # 分解图
   testbench.py        # 批处理与 HTML 对比页面
-  prepare_lol.py      # 下载并准备 LOL 数据
+  prepare_lol.py      # 检查本地配对和数据划分
   evaluate.py         # 评价、调参与消融入口
   metrics.py          # 图像指标
 tests/                # 算法和测试集回归测试
 data/
   demo/               # 演示图
   testbench/tm_died/  # 20 张视觉测试图
-  low/                # LOL 低光测试图
-  high/               # LOL 参考测试图
-  dev/                # LOL 开发集配对图
+  testbench/lol_v1_10/ # 10 对 LOL 图片与划分记录
 build/                # 运行结果
 ```
 

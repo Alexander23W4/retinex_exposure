@@ -1,0 +1,44 @@
+{
+  "dataset": "LOL-v1",
+  "original": "https://daooshee.github.io/BMVC2018website/",
+  "source": "https://github.com/icanseker/laguerre-llie-framework/tree/41f76ec3a34c0fb3abf691782a592820c463d694/source",
+  "revision": "41f76ec3a34c0fb3abf691782a592820c463d694",
+  "splits": {
+    "dev": [
+      "1.png",
+      "55.png",
+      "493.png"
+    ],
+    "test": [
+      "22.png",
+      "23.png",
+      "79.png",
+      "111.png",
+      "146.png",
+      "547.png",
+      "778.png"
+    ]
+  },
+  "sha256": {
+    "low/1.png": "12f3b5d4c3823dbf2503e825944213974248e788726b6f7aebb275b644c76c89",
+    "low/22.png": "7cf9d3f9ac01336c6249afd2ea5389e6bf588df7f27eb3cf5124e6f0394e30b6",
+    "low/23.png": "76921fb9387b71a2d2f69ed2895425d401c418ed767dd533d590878caa92d53b",
+    "low/55.png": "ec184979d51b4aaab7d31a788b9c8cda9d9b26620ae16f70905192e1873aa2eb",
+    "low/79.png": "09de3b7526bcddedc8b24317592632f4007c989a79e2ada173424dbbf91f35f2",
+    "low/111.png": "5f10ef298a617c239e0728610a565416b4503ed40384cc9710e8bbd55f22ef47",
+    "low/146.png": "6a955842b2f8dde700487973958ee1f99c43123764d579744b2ff517fac5870e",
+    "low/493.png": "d196959186cb53980d2138ef13a5dd18840e613c0296c6c7b9a720fde3e0a37d",
+    "low/547.png": "cafe00e2a3b0063696ab7aae46148c540797ab029f7374d25c05ad90a9015b38",
+    "low/778.png": "26667c53ff5d97a794c3bfed729a6fb88ed5298e834787b28a21852853a2e830",
+    "high/1.png": "e47ae1d4a84c19cabdc1092a4bab1f8c99f7909e9783ba2930580d7f2cf7a856",
+    "high/22.png": "7342c992ede8d4e082c58769373bdbc78d71410bc848e597e56f1ef85270a5e0",
+    "high/23.png": "0ae69022f3e425461d9e29c3de17b7266dd489b3fb851f20190fa62f0b108031",
+    "high/55.png": "e4b4035aad7b2493eb6470b7e26b21d49231c7b4e3dfd8729a747d7e2354d11a",
+    "high/79.png": "065fdc7f79a0fcce86b79e169ebd536a7ec98c1912343c5bd4deae99027bb175",
+    "high/111.png": "35f002dcc27712b1662e764c75326e7576205ca191440ae31b5ae98d999f530a",
+    "high/146.png": "2384b23a21e8e1e552019324a412345a703ce166227b0df8bc5bd3200df2e9ce",
+    "high/493.png": "2e48ec4965f096d02c92a0b562c452d728cd0ee2200b78076b7a15eaa00daf93",
+    "high/547.png": "bb1c9a160338a61d1f49003f045dcd269e53143d7e1a70c2d0956b22f18859de",
+    "high/778.png": "4d414e32e8dc885901bbde91bf679db3ae1f6646f13616177c62fa92eeb28077"
+  }
+}

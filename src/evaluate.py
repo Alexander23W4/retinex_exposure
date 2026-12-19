@@ -17,30 +17,10 @@ from . import algorithms
 from .algorithms import ImprovedConfig
 from .main import load_image, positive_float, save_image
 from .metrics import brightness, image_metrics
+from .prepare_lol import DEFAULT_ROOT, paired_files, select_pairs
 from .testbench import comparison_image, nonnegative_int, preview
 
 METRICS = ("psnr", "ssim", "mean_brightness", "mean_saturation", "saturation_ratio", "ms")
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
-
-
-def paired_files(low_dir, high_dir, limit=0):
-    def files(directory):
-        if not directory.is_dir():
-            raise ValueError(f"Missing image directory: {directory}")
-        result = {p.name: p for p in directory.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES}
-        if len({name.casefold() for name in result}) != len(result):
-            raise ValueError(f"Duplicate filenames ignoring case in {directory}")
-        return result
-
-    low, high = files(low_dir), files(high_dir)
-    if not low or low.keys() != high.keys():
-        missing_high = sorted(low.keys() - high.keys())[:3]
-        missing_low = sorted(high.keys() - low.keys())[:3]
-        raise ValueError(f"Empty or unmatched pairs. Missing high: {missing_high}; missing low: {missing_low}")
-    names = sorted(low, key=str.casefold)
-    if limit:
-        names = names[:limit]
-    return [(low[name], high[name]) for name in names]
 
 
 def load_config(path):
@@ -130,9 +110,12 @@ def write_histogram(path, images):
 
 
 def evaluate_dataset(low_dir, high_dir, output, mode="compare", config=None,
-                     gamma=0.5, sigma=30.0, limit=0, examples=3):
+                     gamma=0.5, sigma=30.0, limit=0, examples=3,
+                     split_manifest=None, split="all"):
     config = ImprovedConfig() if config is None else config
-    pairs = paired_files(low_dir, high_dir, limit)
+    pairs = select_pairs(paired_files(low_dir, high_dir), split_manifest, split)
+    if limit:
+        pairs = pairs[:limit]
     methods, configs = build_methods(mode, config, gamma, sigma)
     output.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -170,6 +153,7 @@ def evaluate_dataset(low_dir, high_dir, output, mode="compare", config=None,
     write_csv(output / "summary.csv", ("method", "count", *METRICS), summary)
     metadata = {
         "mode": mode, "low_dir": str(low_dir), "high_dir": str(high_dir),
+        "split": split, "split_manifest": str(split_manifest) if split_manifest else None,
         "files": [low.name for low, _ in pairs], "gamma_baseline": gamma, "ssr_sigma": sigma,
         "msr_sigmas": [15, 80, 250], "improved_configs": {name: asdict(cfg) for name, cfg in configs.items()},
         "metrics": {"data_range": 1.0, "ssim_channel_axis": -1, "saturation_threshold": 0.98,
@@ -189,11 +173,13 @@ def evaluate_dataset(low_dir, high_dir, output, mode="compare", config=None,
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--low", type=Path, default=Path("data/low"))
-    parser.add_argument("--high", type=Path, default=Path("data/high"))
+    parser.add_argument("--low", type=Path, default=DEFAULT_ROOT / "low")
+    parser.add_argument("--high", type=Path, default=DEFAULT_ROOT / "high")
     parser.add_argument("--output", type=Path, default=Path("build/evaluation"))
     parser.add_argument("--mode", choices=("compare", "ablation", "tune"), default="compare")
     parser.add_argument("--config", type=Path, help="JSON ImprovedConfig, such as build/tuning/best_config.json")
+    parser.add_argument("--split-manifest", type=Path, help="Manifest defining dev and test filenames")
+    parser.add_argument("--split", choices=("all", "dev", "test"), default="all")
     parser.add_argument("--limit", type=nonnegative_int, default=0)
     parser.add_argument("--examples", type=nonnegative_int, default=3)
     parser.add_argument("--gamma", type=positive_float, default=0.5, help="Gamma baseline exponent")
@@ -211,7 +197,7 @@ def main(argv=None):
                      if getattr(args, field) is not None}
         config = replace(config, **overrides)
         evaluate_dataset(args.low, args.high, args.output, args.mode, config,
-                         args.gamma, args.sigma, args.limit, args.examples)
+                         args.gamma, args.sigma, args.limit, args.examples, args.split_manifest, args.split)
         print(f"Results: {args.output}")
         return 0
     except (OSError, ValueError, cv2.error) as error:

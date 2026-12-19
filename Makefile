@@ -23,13 +23,14 @@ testbench:
 
 tb: testbench
 
-LOL_ARCHIVE ?= build/downloads/LOLdataset.zip
-LOL_DEV_COUNT ?= 10
-LOL_SEED ?= 42
-EVAL_LOW ?= data/low
-EVAL_HIGH ?= data/high
-DEV_LOW ?= data/dev/low
-DEV_HIGH ?= data/dev/high
+LOL_ROOT ?= data/testbench/lol_v1_10
+EVAL_LOW ?= $(LOL_ROOT)/low
+EVAL_HIGH ?= $(LOL_ROOT)/high
+DEV_LOW ?= $(LOL_ROOT)/low
+DEV_HIGH ?= $(LOL_ROOT)/high
+SPLIT_MANIFEST ?= $(LOL_ROOT)/manifest.json
+EVAL_SPLIT ?= test
+DEV_SPLIT ?= dev
 EVAL_OUT ?= build/evaluation
 ABL_OUT ?= build/ablation
 TUNE_OUT ?= build/tuning
@@ -39,26 +40,28 @@ EVAL_EXAMPLES ?= 3
 CONFIG ?=
 EVAL_ARGS ?=
 CONFIG_ARG = $(if $(CONFIG),--config "$(CONFIG)",)
-EVAL_COMMON = --gamma "$(GAMMA)" --sigma "$(SIGMA)" $(CONFIG_ARG) $(EVAL_ARGS)
+SPLIT_ARG = $(if $(SPLIT_MANIFEST),--split-manifest "$(SPLIT_MANIFEST)",)
+EVAL_COMMON = --gamma "$(GAMMA)" --sigma "$(SIGMA)" $(CONFIG_ARG) $(SPLIT_ARG) $(EVAL_ARGS)
 
-.PHONY: data-lol evaluate eval ablation tune test
-data-lol:
-	"$(PYTHON)" -m src.prepare_lol --archive "$(LOL_ARCHIVE)" \
-	--dev-count "$(LOL_DEV_COUNT)" --seed "$(LOL_SEED)"
+.PHONY: data-lol check-lol evaluate eval ablation tune test
+check-lol:
+	"$(PYTHON)" -m src.prepare_lol --root "$(LOL_ROOT)"
+
+data-lol: check-lol
 
 evaluate:
 	"$(PYTHON)" -m src.evaluate --mode compare --low "$(EVAL_LOW)" --high "$(EVAL_HIGH)" \
-	--output "$(EVAL_OUT)" --limit "$(EVAL_LIMIT)" --examples "$(EVAL_EXAMPLES)" $(EVAL_COMMON)
+	--output "$(EVAL_OUT)" --limit "$(EVAL_LIMIT)" --examples "$(EVAL_EXAMPLES)" --split "$(EVAL_SPLIT)" $(EVAL_COMMON)
 
 eval: evaluate
 
 ablation:
 	"$(PYTHON)" -m src.evaluate --mode ablation --low "$(EVAL_LOW)" --high "$(EVAL_HIGH)" \
-	--output "$(ABL_OUT)" --limit "$(EVAL_LIMIT)" --examples "$(EVAL_EXAMPLES)" $(EVAL_COMMON)
+	--output "$(ABL_OUT)" --limit "$(EVAL_LIMIT)" --examples "$(EVAL_EXAMPLES)" --split "$(EVAL_SPLIT)" $(EVAL_COMMON)
 
 tune:
 	"$(PYTHON)" -m src.evaluate --mode tune --low "$(DEV_LOW)" --high "$(DEV_HIGH)" \
-	--output "$(TUNE_OUT)" --limit "$(TUNE_LIMIT)" --examples 0 $(EVAL_COMMON)
+	--output "$(TUNE_OUT)" --limit "$(TUNE_LIMIT)" --examples 0 --split "$(DEV_SPLIT)" $(EVAL_COMMON)
 
 test:
 	"$(PYTHON)" -m unittest discover -s tests -v
