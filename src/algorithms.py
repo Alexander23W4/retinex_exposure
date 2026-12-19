@@ -22,6 +22,7 @@ def gamma(img, gamma=0.5):
 """
     亮度基本够用，但局部纹理或文字看不清时，试 CLAHE  
     提升对比度
+    提升细节, 但是也会放大噪声
 """
 def clahe(img):
     """Equalize local contrast on the Lab lightness channel."""
@@ -36,6 +37,7 @@ def clahe(img):
 """
     SSR 先用高斯模糊估计每个位置的照明，再计算像素与局部照明的比值
     减弱照明差异、让局部纹理更容易比较
+    改善亮暗不均
 """
 def ssr(img, sigma=30):
     """Enhance an image using a single Gaussian illumination scale."""
@@ -44,7 +46,7 @@ def ssr(img, sigma=30):
     return _stretch_response(img, response)
 
 """
-    减少极端响应对整张图的影响
+    改善亮暗不均
 """
 def msr(img, sigmas=(15, 80, 250)):
     """Average log responses across scales before visualizing the result."""
