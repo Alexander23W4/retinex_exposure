@@ -99,7 +99,7 @@ def improved(img):
 .venv/bin/python -m src.main --input data/demo/test.png --algorithm gamma --output build/gamma
 ```
 
-CLI 支持 `gamma`、`clahe`、`ssr`、`msr`。`improved` 在 Part 2 接入。运行成功后统一保存到 `<output>/result.png`。`--gamma` 控制 Gamma 指数，`--sigma` 控制 SSR 的高斯尺度。
+CLI 支持 `gamma`、`clahe`、`ssr`、`msr`、`improved`。改进算法同时输出 `decomposition.png`，反射图使用共同的 [0,2] 显示范围。运行成功后统一保存到 `<output>/result.png`。`--gamma` 控制 Gamma 指数，`--sigma` 控制 SSR 的高斯尺度。
 
 Makefile 已提供通用入口，可先用 `make -n run` 检查实际命令。
 
@@ -252,6 +252,16 @@ PSNR/SSIM 使用 scikit-image，所有算法统一为同尺寸 RGB 浮点图，�
 ```
 
 输出 metrics.csv（每图每算法）、summary.csv（算法均值）、comparison.png（原图、Gamma、CLAHE、SSR、MSR、Improved、参考图）和 histogram.png（原图、改进结果、参考图亮度直方图）。选取 2～3 张典型样例和一致的局部放大区域，展示暗部细节、噪声及高光控制。
+
+#### TM-DIED 视觉测试集（Testbench）
+
+TM-DIED（The Most Difficult Image Enhancement Dataset）由 Vasileios Vonikakis 整理，包含 222 张真实拍摄的旅行 JPEG，覆盖黄昏、夜景、阴天和逆光等光照条件。许多照片同时包含欠曝暗部和正常曝光区域，可以观察增强方法在提亮阴影时对原有亮部的影响。 [数据集作者页面](https://sites.google.com/site/vonikakis/datasets/tm-died)
+
+本项目的 testbench 从中选取 20 张，优先考虑自然风光、清晰度较好的户外画面和明暗反差明显的场景，保存在 `data/testbench/tm_died/`。树林和山景可观察暗部纹理，逆光和黄昏画面可检查天空高光与自然色彩，夜景可观察噪声和光晕。 所选照片保留原始文件名和文件内容，最短边至少为 1920 像素。
+
+作者说明该数据集可免费用于学术和非学术研究，使用时需注明来源。引用时请保留作者姓名和上方的数据集页面链接。
+
+测试时将原图、四种基线结果和改进 Retinex 结果并排展示，选用相同位置的局部放大图对比。TM-DIED 提供单张输入图，用于视觉评价。PSNR 和 SSIM 使用上面的 LOL 配对数据。
 
 ### 3. 最小调参与消融
 

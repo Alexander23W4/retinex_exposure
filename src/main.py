@@ -57,7 +57,7 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True, help="input image file")
     parser.add_argument(
-        "--algorithm", choices=("gamma", "clahe", "ssr", "msr"), required=True
+        "--algorithm", choices=("gamma", "clahe", "ssr", "msr", "improved"), required=True
     )
     parser.add_argument("--output", type=Path, required=True, help="output directory")
     parser.add_argument("--gamma", type=positive_float, default=0.5, help="Gamma exponent")
@@ -72,13 +72,20 @@ def main(argv=None) -> None:
             result = algorithms.clahe(image)
         elif args.algorithm == "ssr":
             result = algorithms.ssr(image, sigma=args.sigma)
-        else:
+        elif args.algorithm == "msr":
             result = algorithms.msr(image)
+        else:
+            result, maps = algorithms.improved(image)
 
         if not isinstance(result, np.ndarray) or result.shape != image.shape:
             raise ValueError("Algorithm output must match the input image shape.")
         output_path = args.output / "result.png"
         save_image(output_path, result)
+        if args.algorithm == "improved":
+            from .visualize import render_decomposition
+
+            comparison = render_decomposition(image, result, maps)
+            save_image(args.output / "decomposition.png", comparison)
     except (OSError, ValueError, NotImplementedError, cv2.error) as error:
         parser.exit(1, f"error: {error}\n")
 
