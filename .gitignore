@@ -1,13 +1,7 @@
 build/
 .venv/
 __pycache__/
+*.py[cod]
 data/low/
 data/high/
-<<<<<<< HEAD
 .vscode/
-
-data/testbench/tm_died/
-=======
-data/testbench/
-.vscode/
->>>>>>> 3eb251ec2aea9a1f688c9397960ded11a8e8cf99

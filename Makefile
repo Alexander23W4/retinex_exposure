@@ -1,20 +1,24 @@
-
-# make run ALG="$alg" IMG=data/demo/test.png
+# Run from the project root with the Ubuntu virtual environment prepared.
 PYTHON ?= .venv/bin/python
 IMG ?= data/demo/test.png
 ALG ?= msr
 GAMMA ?= 0.5
 SIGMA ?= 30
-TM_DIED_REPO ?= AwAwWang/tm-died-testbench
 
-.PHONY: run
+TB_DIR ?= data/testbench/tm_died
+TB_OUT ?= build/testbench
+TB_ALGS ?= gamma clahe ssr msr improved
+TB_MAX_SIDE ?= 1280
+TB_LIMIT ?= 0
+
+.PHONY: run testbench tb
 run:
 	"$(PYTHON)" -m src.main --input "$(IMG)" --algorithm "$(ALG)" --gamma "$(GAMMA)" \
 	--sigma "$(SIGMA)" --output "build/$(ALG)"
 
-TM_DIED_REPO ?=
-TM_DIED_REVISION ?= main
+testbench:
+	"$(PYTHON)" -m src.testbench --input-dir "$(TB_DIR)" --output "$(TB_OUT)" \
+	--algorithms $(TB_ALGS) --max-side "$(TB_MAX_SIDE)" --limit "$(TB_LIMIT)" \
+	--gamma "$(GAMMA)" --sigma "$(SIGMA)"
 
-.PHONY: download-tm-died
-download-tm-died:
-	"$(PYTHON)" -m src.download_tm_died --repo "$(TM_DIED_REPO)" --revision "$(TM_DIED_REVISION)"
+tb: testbench
