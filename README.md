@@ -1,6 +1,6 @@
 # Retinex Exposure
 
-基于引导滤波和自适应 Gamma 的低光图像增强项目。使用 Python、NumPy、OpenCV 在 CPU 上完成图像增强、效果对比、配对评价、参数搜索和模块消融。
+基于引导滤波和自适应 Gamma 的低光图像增强项目。项目固定在 Ubuntu 上运行，使用 Python、NumPy、OpenCV 在 CPU 上完成图像增强、效果对比、配对评价、参数搜索和模块消融。
 
 ## 仓库结构
 
@@ -20,7 +20,7 @@ retinex_exposure/
 │           └── README.md       # 配对样本来源与署名
 ├── tests/                       # 算法、配对、参数应用等回归测试
 ├── texts/
-│   ├── run.md                  # Windows、Ubuntu 安装与运行指南
+│   ├── run.md                  # Ubuntu 安装与运行指南
 │   ├── report.md               # 调参、指标解释与报告材料指南
 │   ├── develop.md              # 开发与流程说明
 │   └── fami.md                 # 项目主题和 Retinex 理论笔记

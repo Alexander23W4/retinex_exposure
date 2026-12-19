@@ -1,6 +1,6 @@
 # 调试与实验报告指南
 
-本指南说明怎样用本仓库组织实验、改参数、读指标和收集图片。先按 [运行指南](run.md) 配好环境。下面的 Make 命令适用于 Ubuntu，也适用于已设置 `PYTHON` 的 Windows MSYS2 终端。
+本指南说明怎样用本仓库组织实验、改参数、读指标和收集图片。先按 [运行指南](run.md) 配好环境。本项目固定在 Ubuntu 上运行，下面的命令均在 Ubuntu 的项目根目录执行。
 
 ## 1. 明确实验要回答的问题
 
@@ -20,7 +20,7 @@
 
 ## 2. 先保存原参数的对照结果
 
-在项目根目录执行。`mkdir` 和 `cp` 在 Ubuntu 与 MSYS2 Bash 中都可使用。
+在 Ubuntu 终端的项目根目录执行。
 
 ```bash
 mkdir -p build/report
@@ -34,7 +34,7 @@ make tb CONFIG=build/report/baseline_config.json TB_OUT=build/report/tb-before
 
 `run_config.json` 中记录评价所用的参数、文件名、Python、OpenCV、NumPy、scikit-image 版本和平台。报告中还应记下实际 CPU 型号、内存、系统与分辨率。项目没有测量峰值内存和 GPU 性能，不能把算法毫秒数写成这些指标。
 
-依赖没有锁定版本。如需复现同一轮实验，在 Ubuntu 执行 `.venv/bin/python -m pip freeze > build/report/requirements-used.txt`，Windows MSYS2 中使用 `.venv/Scripts/python.exe -m pip freeze > build/report/requirements-used.txt`。
+依赖没有锁定版本。如需复现同一轮实验，在 Ubuntu 执行 `.venv/bin/python -m pip freeze > build/report/requirements-used.txt`。
 
 ## 3. 参数文件怎样使用
 
