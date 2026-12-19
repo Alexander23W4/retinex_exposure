@@ -1,6 +1,7 @@
 """Enhancement algorithms for normalized RGB float32 images."""
 
 import math
+from dataclasses import dataclass
 
 import cv2
 import numpy as np
@@ -81,24 +82,73 @@ def _stretch_response(img, response):
     return np.clip((response - lower) / span, 0.0, 1.0)
 
 
-def improved(img):
+@dataclass(frozen=True)
+class ImprovedConfig:
+    illumination_method: str = "guided"
+    adaptive_gamma: bool = True
+    denoise: bool = True
+    sharpen: bool = True
+    target: float = 0.45
+    max_gain: float = 6.0
+    fixed_gamma: float = 0.5
+    guided_radius: int = 15
+    guided_eps: float = 0.001
+    gaussian_sigma: float = 15.0
+    denoise_sigma_color: float = 0.1
+    sharpen_strength: float = 0.3
+
+    def __post_init__(self):
+        if self.illumination_method not in ("guided", "gaussian"):
+            raise ValueError("illumination_method must be guided or gaussian")
+        for name in ("adaptive_gamma", "denoise", "sharpen"):
+            if type(getattr(self, name)) is not bool:
+                raise ValueError(f"{name} must be a boolean")
+        if type(self.guided_radius) is not int or self.guided_radius < 1:
+            raise ValueError("guided_radius must be a positive integer")
+        for name in ("target", "max_gain", "fixed_gamma", "guided_eps", "gaussian_sigma",
+                     "denoise_sigma_color", "sharpen_strength"):
+            value = getattr(self, name)
+            if type(value) not in (int, float) or not math.isfinite(value):
+                raise ValueError(f"{name} must be finite")
+        if not 0 < self.target < 1 or not 0 < self.fixed_gamma <= 1:
+            raise ValueError("target must be in (0,1) and fixed_gamma in (0,1]")
+        if self.max_gain < 1 or min(self.guided_eps, self.gaussian_sigma, self.denoise_sigma_color) <= 0:
+            raise ValueError("max_gain must be at least 1 and filter parameters must be positive")
+        if self.sharpen_strength < 0:
+            raise ValueError("sharpen_strength must be nonnegative")
+
+
+def improved(img, config=None):
     """Enhance shared illumination and return the Retinex components."""
+    config = ImprovedConfig() if config is None else config
     initial = np.max(img, axis=2)
-    guided = cv2.ximgproc.guidedFilter(initial, initial, radius=15, eps=0.001)
-    illumination = np.clip(guided, 0.01, 1.0)
+    if config.illumination_method == "guided":
+        if not callable(getattr(getattr(cv2, "ximgproc", None), "guidedFilter", None)):
+            raise ValueError("Guided filtering requires opencv-contrib-python")
+        estimated = cv2.ximgproc.guidedFilter(initial, initial, radius=config.guided_radius, eps=config.guided_eps)
+    else:
+        estimated = cv2.GaussianBlur(initial, (0, 0), sigmaX=config.gaussian_sigma)
+    illumination = np.clip(estimated, 0.01, 1.0)
     reflectance = img / illumination[..., None]
 
-    median = np.clip(np.median(illumination), 0.01, 0.99)
-    exponent = np.clip(np.log(0.45) / np.log(median), 0.3, 1.0)
-    brighter = np.minimum(illumination ** exponent, 6.0 * illumination)
+    if config.adaptive_gamma:
+        median = np.clip(np.median(illumination), 0.01, 0.99)
+        exponent = np.clip(np.log(config.target) / np.log(median), 0.3, 1.0)
+    else:
+        exponent = config.fixed_gamma
+    brighter = np.minimum(illumination ** exponent, config.max_gain * illumination)
 
-    filtered = cv2.bilateralFilter(reflectance, 7, 0.1, 5)
-    weight = ((1.0 - illumination) ** 2)[..., None]
-    denoised = weight * filtered + (1.0 - weight) * reflectance
-    detail = denoised - cv2.GaussianBlur(denoised, (0, 0), 1.5)
-    enhanced_reflectance = np.maximum(
-        denoised + 0.3 * illumination[..., None] * detail, 0.0
-    )
+    denoised = reflectance
+    if config.denoise:
+        filtered = cv2.bilateralFilter(reflectance, 7, config.denoise_sigma_color, 5)
+        weight = ((1.0 - illumination) ** 2)[..., None]
+        denoised = weight * filtered + (1.0 - weight) * reflectance
+    enhanced_reflectance = denoised
+    if config.sharpen and config.sharpen_strength > 0:
+        detail = denoised - cv2.GaussianBlur(denoised, (0, 0), 1.5)
+        enhanced_reflectance = np.maximum(
+            denoised + config.sharpen_strength * illumination[..., None] * detail, 0.0
+        )
 
     # Limit the shared illumination so all RGB channels remain in range.
     limit = 1.0 / np.maximum(np.max(enhanced_reflectance, axis=2), EPSILON)

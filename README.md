@@ -26,6 +26,7 @@ python -m pip install -r requirements.txt
 ```bash
 git pull --ff-only origin master
 source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
 确认 OpenCV 包含引导滤波功能。
@@ -100,33 +101,59 @@ MSR 对三个尺度的响应取平均。两者使用全部通道共同的第 1 �
 
 改进算法先取 RGB 最大通道作为初始光照，用引导滤波保留边缘。设估计光照为 $L$，反射分量为 $R=I/L$。光照中位数用于计算 Gamma，增强增益上限为 6。反射分量经过光照加权的双边滤波和细节增强，重建时限制共享光照，减少 RGB 通道截断。
 
-## 5. 配对数据评价
+## 5. 准备 LOL 配对数据
 
-从 [LOL 数据集](https://daooshee.github.io/BMVC2018website/) 获取低光图和正常曝光参考图。调参使用训练集中的开发样本，最终评价使用独立测试集。按相同文件名将测试图分别放入 `data/low/` 和 `data/high/`。这些目录默认由 Git 忽略。
+[LOL-v1](https://daooshee.github.io/BMVC2018website/) 提供低光图与对应的正常曝光参考图。配对参考图可用于计算增强结果与参考图之间的差异。下面的命令从作者页面链接的 Google Drive 下载原始 ZIP，并准备数据。
 
-在 `src/evaluate.py` 中组织批量评价入口，复用现有算法和图像读写。按文件名检查配对与尺寸，对原图和五种算法使用相同的输入与参考图。
+```bash
+make data-lol
+```
+
+默认将官方 15 对测试图放到 `data/low/` 和 `data/high/`，从训练集按固定随机种子抽取 10 对放到 `data/dev/low/` 和 `data/dev/high/`。开发集用于调参，测试集用于最终评价。原始 ZIP 保存在 `build/downloads/LOLdataset.zip`，划分记录和 ZIP 的 SHA-256 保存在 `build/lol_split.json`。这些数据和运行结果均由 Git 忽略。
+
+如果 Google Drive 因配额或网络原因无法下载，可从作者页面手动下载 ZIP，放在上述路径后再次执行 `make data-lol`。也可以指定现有 ZIP 的位置。
+
+```bash
+make data-lol LOL_ARCHIVE=/path/to/LOLdataset.zip
+```
+
+准备脚本检查文件名配对。已有同名文件内容不同时会停止，避免覆盖已有数据。更换抽样数量或种子时，可先将旧开发集移到其他目录。
+
+## 6. 调参、批量评价与消融
+
+先在开发集上尝试目标亮度、最大增益、去噪强度和锐化强度。每次只调整一个参数，其他参数保持默认值。程序按开发集平均 PSNR 选择配置，PSNR 相同时比较 SSIM。
+
+```bash
+make tune
+cat build/tuning/best_config.json
+```
+
+随后固定配置，在独立测试集上比较输入图和 Gamma、CLAHE、SSR、MSR、Improved。消融分别将引导滤波换成高斯滤波、将自适应 Gamma 换成固定 Gamma、关闭去噪或关闭锐化。
+
+```bash
+make evaluate CONFIG=build/tuning/best_config.json
+make ablation CONFIG=build/tuning/best_config.json
+```
+
+不传 `CONFIG` 时使用 Improved 默认参数。可先用少量图片检查流程，完整评价会处理全部测试图。MSR 的大尺度高斯滤波在 CPU 上可能较慢。
+
+```bash
+make evaluate EVAL_LIMIT=2 EVAL_OUT=build/eval-preview
+make ablation EVAL_LIMIT=2 ABL_OUT=build/ablation-preview
+```
+
+评价保存到 `build/evaluation/`，消融保存到 `build/ablation/`，调参保存到 `build/tuning/`。其中 `metrics.csv` 包含逐图结果和尺寸，`summary.csv` 包含各方法的逐图均值，`run_config.json` 记录参数与运行环境。评价和消融还会在 `examples/` 中保存前 3 对图的对比图和亮度直方图，可通过 `EVAL_EXAMPLES` 调整数量。
 
 | 指标 | 计算方式 |
 | --- | --- |
-| PSNR | RGB 图像，`data_range=1.0` |
-| SSIM | RGB 图像，`data_range=1.0`，`channel_axis=-1` |
-| 平均亮度 | 统一亮度定义并记录在报告中 |
-| 饱和比例 | 至少一个 RGB 通道达到 0.98 的像素占比 |
-| 运行时间 | 仅统计算法处理时间，排除读写与绘图 |
+| PSNR | RGB 图像与参考图比较，`data_range=1.0` |
+| SSIM | RGB 图像与参考图比较，`data_range=1.0`，`channel_axis=-1` |
+| 平均亮度 | RGB 加权值，权重为 0.2126、0.7152、0.0722 |
+| 平均色彩饱和度 | 每个像素的最大与最小通道之差除以最大通道，黑色记为 0，再取均值 |
+| 高亮比例 | 至少一个 RGB 通道达到 0.98 的像素占比 |
+| 运行时间 | 仅统计算法处理时间，单位为毫秒 |
 
-批量评价入口可采用以下命令格式。实现入口后运行。
-
-```bash
-python -m src.evaluate --low data/low --high data/high --output build/evaluation
-```
-
-保存逐图指标 `metrics.csv` 和各算法均值 `summary.csv`，记录有效配对数、参数、图像尺寸与运行环境。选取代表性样例生成对比图和亮度直方图。所有方法使用相同的指标口径。
-
-## 6. 调参、消融与报告
-
-在开发样本上检查目标亮度、最大增益、去噪和锐化强度。固定参数后再运行独立测试集。消融实验每次只改变一个因素，依次比较光照估计方式、自适应 Gamma、去噪和锐化的影响，其余设置保持一致。
-
-报告记录实验环境、数据划分、算法流程、参数、指标表格与耗时。结合 TM-DIED 视觉对比和 LOL 配对结果，分析暗部细节、高光、色偏、噪声及光晕，并说明观察到的局限。
+可用 `EVAL_ARGS` 覆盖参数，例如 `make evaluate EVAL_ARGS="--target 0.5"`。直接运行 CLI 时可用 `python -m src.evaluate --help` 查看选项。评价要求低光图与参考图文件名及尺寸一致。
 
 ## 项目结构
 
@@ -136,12 +163,16 @@ src/
   main.py             # 单图 CLI 与读写
   visualize.py        # 分解图
   testbench.py        # 批处理与 HTML 对比页面
+  prepare_lol.py      # 下载并准备 LOL 数据
+  evaluate.py         # 评价、调参与消融入口
+  metrics.py          # 图像指标
 tests/                # 算法和测试集回归测试
 data/
   demo/               # 演示图
   testbench/tm_died/  # 20 张视觉测试图
   low/                # LOL 低光测试图
   high/               # LOL 参考测试图
+  dev/                # LOL 开发集配对图
 build/                # 运行结果
 ```
 

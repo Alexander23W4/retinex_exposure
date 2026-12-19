@@ -2,3 +2,4 @@ numpy
 opencv-contrib-python
 matplotlib
 scikit-image
+gdown>=5.2,<6

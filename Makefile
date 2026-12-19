@@ -22,3 +22,43 @@ testbench:
 	--gamma "$(GAMMA)" --sigma "$(SIGMA)"
 
 tb: testbench
+
+LOL_ARCHIVE ?= build/downloads/LOLdataset.zip
+LOL_DEV_COUNT ?= 10
+LOL_SEED ?= 42
+EVAL_LOW ?= data/low
+EVAL_HIGH ?= data/high
+DEV_LOW ?= data/dev/low
+DEV_HIGH ?= data/dev/high
+EVAL_OUT ?= build/evaluation
+ABL_OUT ?= build/ablation
+TUNE_OUT ?= build/tuning
+EVAL_LIMIT ?= 0
+TUNE_LIMIT ?= 0
+EVAL_EXAMPLES ?= 3
+CONFIG ?=
+EVAL_ARGS ?=
+CONFIG_ARG = $(if $(CONFIG),--config "$(CONFIG)",)
+EVAL_COMMON = --gamma "$(GAMMA)" --sigma "$(SIGMA)" $(CONFIG_ARG) $(EVAL_ARGS)
+
+.PHONY: data-lol evaluate eval ablation tune test
+data-lol:
+	"$(PYTHON)" -m src.prepare_lol --archive "$(LOL_ARCHIVE)" \
+	--dev-count "$(LOL_DEV_COUNT)" --seed "$(LOL_SEED)"
+
+evaluate:
+	"$(PYTHON)" -m src.evaluate --mode compare --low "$(EVAL_LOW)" --high "$(EVAL_HIGH)" \
+	--output "$(EVAL_OUT)" --limit "$(EVAL_LIMIT)" --examples "$(EVAL_EXAMPLES)" $(EVAL_COMMON)
+
+eval: evaluate
+
+ablation:
+	"$(PYTHON)" -m src.evaluate --mode ablation --low "$(EVAL_LOW)" --high "$(EVAL_HIGH)" \
+	--output "$(ABL_OUT)" --limit "$(EVAL_LIMIT)" --examples "$(EVAL_EXAMPLES)" $(EVAL_COMMON)
+
+tune:
+	"$(PYTHON)" -m src.evaluate --mode tune --low "$(DEV_LOW)" --high "$(DEV_HIGH)" \
+	--output "$(TUNE_OUT)" --limit "$(TUNE_LIMIT)" --examples 0 $(EVAL_COMMON)
+
+test:
+	"$(PYTHON)" -m unittest discover -s tests -v
