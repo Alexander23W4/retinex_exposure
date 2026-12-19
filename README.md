@@ -257,9 +257,39 @@ PSNR/SSIM 使用 scikit-image，所有算法统一为同尺寸 RGB 浮点图，�
 
 TM-DIED（The Most Difficult Image Enhancement Dataset）由 Vasileios Vonikakis 整理，包含 222 张真实拍摄的旅行 JPEG，覆盖黄昏、夜景、阴天和逆光等光照条件。许多照片同时包含欠曝暗部和正常曝光区域，可以观察增强方法在提亮阴影时对原有亮部的影响。 [数据集作者页面](https://sites.google.com/site/vonikakis/datasets/tm-died)
 
-本项目的 testbench 从中选取 20 张，优先考虑自然风光、清晰度较好的户外画面和明暗反差明显的场景，保存在 `data/testbench/tm_died/`。树林和山景可观察暗部纹理，逆光和黄昏画面可检查天空高光与自然色彩，夜景可观察噪声和光晕。 所选照片保留原始文件名和文件内容，最短边至少为 1920 像素。
+本项目的 testbench 从中选取 100 张，优先考虑自然风光、清晰度较好的户外画面和明暗反差明显的场景，保存在 `data/testbench/tm_died/`。树林和山景可观察暗部纹理，逆光和黄昏画面可检查天空高光与自然色彩，夜景可观察噪声和光晕。 所选照片保留原始文件名和文件内容，最短边至少为 1536 像素。
 
 作者说明该数据集可免费用于学术和非学术研究，使用时需注明来源。引用时请保留作者姓名和上方的数据集页面链接。
+
+##### 下载与维护 TM-DIED 测试集
+
+配置公开的 Hugging Face Dataset 仓库后，下载命令会从该仓库获取图片。Git 中保存文件名和 SHA-256 校验清单，下载后的图片位于 `data/testbench/tm_died/`。
+
+托管方完成上传并配置仓库地址后，使用者在项目根目录运行
+
+```bash
+make download-tm-died
+```
+
+也可以临时指定仓库。使用公共仓库下载无需 Hugging Face 令牌。
+
+```bash
+make download-tm-died TM_DIED_REPO=YOUR_HF_USERNAME/tm-died-testbench
+```
+
+默认使用项目的 `.venv/bin/python`。需要时可传入 `PYTHON=python3`。已通过校验的本地图片会跳过，下载失败后可重试。遇到同名且内容不同的本地文件时，程序会保留该文件并提示处理。
+
+维护者需要先确认原作者允许公开再分发。原作者明确说明可免费用于研究并要求署名。确认后，在自己的 Hugging Face 账号中创建公开 Dataset 仓库并上传这 100 张原图。
+
+```bash
+python -m pip install -U huggingface_hub
+hf auth login
+hf repos create YOUR_HF_USERNAME/tm-died-testbench --repo-type dataset
+hf upload YOUR_HF_USERNAME/tm-died-testbench data/testbench/tm_died images --repo-type dataset
+hf upload YOUR_HF_USERNAME/tm-died-testbench data/testbench/tm_died_dataset_card.md README.md --repo-type dataset
+```
+
+上传完成后，将 Makefile 中的 `TM_DIED_REPO` 默认值改为该仓库 ID。建议将 `TM_DIED_REVISION` 改为上传完成后的提交哈希，以固定数据版本。可将这两项配置提交到代码仓库，供其他人直接运行下载命令。
 
 测试时将原图、四种基线结果和改进 Retinex 结果并排展示，选用相同位置的局部放大图对比。TM-DIED 提供单张输入图，用于视觉评价。PSNR 和 SSIM 使用上面的 LOL 配对数据。
 

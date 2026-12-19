@@ -4,3 +4,5 @@ __pycache__/
 data/low/
 data/high/
 .vscode/
+
+data/testbench/tm_died/
