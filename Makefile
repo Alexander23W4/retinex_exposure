@@ -38,7 +38,13 @@ TARGET_ARG = $(if $(strip $(target)),--input-target "$(target)",)
 MANIFEST_ARG = $(if $(strip $(target)),,$(if $(strip $(SPLIT_MANIFEST)),--split-manifest "$(SPLIT_MANIFEST)",))
 COMMON_ARGS = $(BASELINE_ARGS) $(TARGET_ARG)
 
-TB_TARGET=
+# Configure each command's default images here. Accept a directory, a file,
+# or comma-separated filenames. A command-line target=... overrides these.
+TB_TARGET ?= $(TB_DIR)
+# Empty paired targets keep the manifest split (3 development / 7 test pairs).
+TUNE_TARGET ?=
+EVAL_TARGET ?=
+ABL_TARGET ?=
 
 .PHONY: run tb eval evaluate ablation tune apply
 
@@ -46,11 +52,13 @@ run:
 	"$(PYTHON)" -m src.main --input "$(IMG)" --algorithm "$(ALG)" --config "$(ACTIVE_CONFIG)" \
 	$(BASELINE_ARGS) --output "build/$(ALG)"
 
+tb: target = $(TB_TARGET)
 tb:
 	"$(PYTHON)" -m src.testbench --input-dir "$(TB_DIR)" --output "$(TB_OUT)" \
 	--algorithms $(TB_ALGS) --max-side "$(TB_MAX_SIDE)" --limit "$(TB_LIMIT)" \
 	--config "$(ACTIVE_CONFIG)" $(BASELINE_ARGS) $(TARGET_ARG)
 
+eval: target = $(EVAL_TARGET)
 eval:
 	@echo "Parameters: $(EXPERIMENT_CONFIG)"
 	"$(PYTHON)" -m src.evaluate --mode compare --low "$(EVAL_LOW)" --high "$(EVAL_HIGH)" \
@@ -59,12 +67,14 @@ eval:
 
 evaluate: eval
 
+ablation: target = $(ABL_TARGET)
 ablation:
 	@echo "Parameters: $(EXPERIMENT_CONFIG)"
 	"$(PYTHON)" -m src.evaluate --mode ablation --low "$(EVAL_LOW)" --high "$(EVAL_HIGH)" \
 	--output "$(ABL_OUT)" --limit "$(EVAL_LIMIT)" --examples "$(EVAL_EXAMPLES)" \
 	--split "$(EVAL_SPLIT)" --config "$(EXPERIMENT_CONFIG)" $(MANIFEST_ARG) $(COMMON_ARGS) $(EVAL_ARGS)
 
+tune: target = $(TUNE_TARGET)
 tune:
 	"$(PYTHON)" -m src.evaluate --mode tune --low "$(DEV_LOW)" --high "$(DEV_HIGH)" \
 	--output "$(TUNE_OUT)" --limit "$(TUNE_LIMIT)" --examples 0 \

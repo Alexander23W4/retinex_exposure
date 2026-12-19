@@ -107,6 +107,17 @@ Improved 先取 RGB 最大通道作为初始光照，用引导滤波保留边缘
 
 ## 5. 选择图片
 
+可以在 Makefile 中设置各命令的默认图片，之后直接运行对应命令。
+
+```make
+TB_TARGET ?= $(TB_DIR)
+TUNE_TARGET ?=
+EVAL_TARGET ?=
+ABL_TARGET ?=
+```
+
+`TB_TARGET` 对应 `make tb`，`TUNE_TARGET` 对应 `make tune`，`EVAL_TARGET` 对应 `make eval`，`ABL_TARGET` 对应 `make ablation`。配对命令的变量留空时，沿用原有开发集和测试集划分。填入目录、单张图片或逗号分隔的文件名后，命令使用所选图片。例如把 `TUNE_TARGET` 改为 `1.png,55.png`，再运行 `make tune` 即可。命令行 `target=...` 的优先级更高，可临时覆盖 Makefile 中的设置。
+
 `make tune`、`make eval`、`make ablation` 和 `make tb` 都支持小写的 `target=`。可以指定目录、单张图片，或用逗号分隔多张图片路径。路径含空格时，把整个参数用引号包住。
 
 ```bash
@@ -126,9 +137,9 @@ make ablation target=data/testbench/lol_v1_10
 make eval target=/path/to/my_pairs
 ```
 
-上述 `22.png,23.png` 会从默认低光目录查找。自定义配对目录应包含 `low/文件名` 和 `high/文件名`。也可以设置 `DEV_LOW`、`DEV_HIGH` 或 `EVAL_LOW`、`EVAL_HIGH` 来指定目录。显式传入 `target` 时默认处理所选全部图片。调参用图和最终评价用图建议分开选择。
+上述 `22.png,23.png` 会从默认低光目录查找。自定义配对目录应包含 `low/文件名` 和 `high/文件名`。也可以设置 `DEV_LOW`、`DEV_HIGH` 或 `EVAL_LOW`、`EVAL_HIGH` 来指定目录。在 Makefile 或命令行指定图片时，默认处理所选全部图片。调参用图和最终评价用图建议分开选择。
 
-不传 `target` 时，项目使用 [LOL-v1](https://daooshee.github.io/BMVC2018website/) 官方测试集中的 10 对样本，按 `data/testbench/lol_v1_10/manifest.json` 划分。`tune` 使用 3 对开发图，`eval` 和 `ablation` 使用其余 7 对。来源与署名见该目录 README。结果属于这个子集。
+配对命令的图片变量留空且未在命令行指定 `target` 时，项目使用 [LOL-v1](https://daooshee.github.io/BMVC2018website/) 官方测试集中的 10 对样本，按 `data/testbench/lol_v1_10/manifest.json` 划分。`tune` 使用 3 对开发图，`eval` 和 `ablation` 使用其余 7 对。来源与署名见该目录 README。结果属于这个子集。
 
 ## 6. 调参、评价和应用
 
