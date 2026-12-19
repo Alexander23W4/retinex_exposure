@@ -50,7 +50,7 @@ retinex_exposure/
 ├── requirements.txt
 ├── Makefile
 ├── main.py          # CLI、读写图像、算法调度
-├── algorithms.py    # 第 4 步和 Part 2 使用的算法接口
+├── algorithms.py    # Gamma、CLAHE、SSR、MSR，预留改进 Retinex 接口
 ├── evaluate.py      # Part 2：批量评价与对比图
 ├── data/
 │   ├── demo/        # test.png 为合成的低光测试图
@@ -91,13 +91,13 @@ def improved(img):
 
 其中 result 是与输入同尺寸的 RGB float32 增强图。maps 是字典，包含 illumination、reflectance、illumination_enhanced、reflectance_enhanced。
 
-第 4 步实现算法函数后，可通过统一入口运行。
+四种对照算法通过同一个 CLI 入口运行。
 
 ```bash
 .venv/bin/python main.py --input data/demo/test.png --algorithm gamma --output build/gamma
 ```
 
-CLI 当前接收 `gamma`、`clahe`、`ssr`、`msr`，算法接口在第 4 步填充。`improved` 在 Part 2 接入。运行成功后统一保存到 `<output>/result.png`。`--gamma` 控制 Gamma 指数，`--sigma` 控制 SSR 的高斯尺度。
+CLI 支持 `gamma`、`clahe`、`ssr`、`msr`。`improved` 在 Part 2 接入。运行成功后统一保存到 `<output>/result.png`。`--gamma` 控制 Gamma 指数，`--sigma` 控制 SSR 的高斯尺度。
 
 Makefile 已提供通用入口，可先用 `make -n run` 检查实际命令。
 
