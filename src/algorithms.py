@@ -48,7 +48,7 @@ def ssr(img, sigma=30):
     return _stretch_response(img, response)
 
 """
-    削弱了照明强弱的影响，让输出主要反映每个像素比周围亮多少或暗多少
+    MSR 会对这三个尺度(大中小)各算一次 log(原图亮度 / 模糊亮度)，把同一像素的三个响应取平均，然后对整张响应图做一次拉伸
 """
 def msr(img, sigmas=(15, 80, 250)):
     """Average log responses across scales before visualizing the result."""
