@@ -50,7 +50,9 @@ retinex_exposure/
 ├── requirements.txt
 ├── Makefile
 ├── main.py          # CLI、读写图像、算法调度
-├── algorithms.py    # Gamma、CLAHE、SSR、MSR，预留改进 Retinex 接口
+├── src/
+│   ├── __init__.py
+│   └── algorithms.py # Gamma、CLAHE、SSR、MSR，预留改进 Retinex 接口
 ├── evaluate.py      # Part 2：批量评价与对比图
 ├── data/
 │   ├── demo/        # test.png 为合成的低光测试图
@@ -144,12 +146,12 @@ make run ALG=msr   IMG=data/demo/test.png
 - 所有算法能够运行，输出尺寸一致、色彩通道正确。
 - 无 NaN、Inf；全黑图、常量图、强亮区域均可处理。
 - 传统算法能形成基本亮度提升或对比度改善的对照结果。
-- main.py 和 algorithms.py 已通过统一接口接通，依赖文件与 Makefile 可复现。
+- `main.py` 和 `src/algorithms.py` 已通过统一接口接通，依赖文件与 Makefile 可复现。
 - 提交必要源码、README、依赖文件及一张可公开分发的演示图；生成结果留在 build/。
 
 ```bash
 git status
-git add README.md requirements.txt .gitignore Makefile main.py algorithms.py
+git add README.md requirements.txt .gitignore Makefile main.py src/
 # 如有可公开演示图片，再单独 git add data/demo/...
 git commit -m "Implement image pipeline and baseline enhancement algorithms"
 git push origin master
