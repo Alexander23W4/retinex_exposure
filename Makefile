@@ -41,10 +41,11 @@ COMMON_ARGS = $(BASELINE_ARGS) $(TARGET_ARG)
 # Configure each command's default images here. Accept a directory, a file,
 # or comma-separated filenames. A command-line target=... overrides these.
 TB_TARGET ?= $(TB_DIR)
-# Empty paired targets keep the manifest split (3 development / 7 test pairs).
-TUNE_TARGET ?=
-EVAL_TARGET ?=
-ABL_TARGET ?=
+# Basenames resolve under DEV_LOW (tune) or EVAL_LOW (eval/ablation).
+# Defaults match manifest.json: 3 development pairs and 7 test pairs.
+TUNE_TARGET ?= 1.png,55.png,493.png
+EVAL_TARGET ?= 22.png,23.png,79.png,111.png,146.png,547.png,778.png
+ABL_TARGET ?= 22.png,23.png,79.png,111.png,146.png,547.png,778.png
 
 .PHONY: run tb eval evaluate ablation tune apply
 

@@ -111,12 +111,12 @@ Improved 先取 RGB 最大通道作为初始光照，用引导滤波保留边缘
 
 ```make
 TB_TARGET ?= $(TB_DIR)
-TUNE_TARGET ?=
-EVAL_TARGET ?=
-ABL_TARGET ?=
+TUNE_TARGET ?= 1.png,55.png,493.png
+EVAL_TARGET ?= 22.png,23.png,79.png,111.png,146.png,547.png,778.png
+ABL_TARGET ?= 22.png,23.png,79.png,111.png,146.png,547.png,778.png
 ```
 
-`TB_TARGET` 对应 `make tb`，`TUNE_TARGET` 对应 `make tune`，`EVAL_TARGET` 对应 `make eval`，`ABL_TARGET` 对应 `make ablation`。配对命令的变量留空时，沿用原有开发集和测试集划分。填入目录、单张图片或逗号分隔的文件名后，命令使用所选图片。例如把 `TUNE_TARGET` 改为 `1.png,55.png`，再运行 `make tune` 即可。命令行 `target=...` 的优先级更高，可临时覆盖 Makefile 中的设置。
+`TB_TARGET` 对应 `make tb`，`TUNE_TARGET` 对应 `make tune`，`EVAL_TARGET` 对应 `make eval`，`ABL_TARGET` 对应 `make ablation`。默认直接列出原来的 3 对调参图和 7 对评价、消融图，文件名分别从 `DEV_LOW` 或 `EVAL_LOW` 查找，并匹配同名参考图。可以改成目录、单张图片或逗号分隔的文件名。例如把 `TUNE_TARGET` 改为 `1.png,55.png`，再运行 `make tune` 即可。命令行 `target=...` 的优先级更高，可临时覆盖 Makefile 中的设置。
 
 `make tune`、`make eval`、`make ablation` 和 `make tb` 都支持小写的 `target=`。可以指定目录、单张图片，或用逗号分隔多张图片路径。路径含空格时，把整个参数用引号包住。
 
