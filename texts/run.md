@@ -19,3 +19,6 @@ readme.md的要求在readme.md
 
 
 
+
+
+RR, 我需要那几个make 命令都有自己的Makefile里面的target, 比如TB_TARGET=...   让用户能够在Makefile里面配置, 然后target=$(TB_TARGET)这种, 不必每次在cml里面输入target=...
